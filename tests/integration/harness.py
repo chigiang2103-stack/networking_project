@@ -63,29 +63,12 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def add_aki(certs: Path) -> None:
-    """Python >= 3.13 verifies strictly and rejects a leaf without Authority/Subject Key Identifier, which
-    scripts/make_ca.py does not add (reported as a product bug). Re-issue CA and leaf (same keys, same SPKI pin) with SKI/AKI."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    ca = x509.load_pem_x509_certificate((certs / "ca.pem").read_bytes())
-    ca_key = serialization.load_pem_private_key((certs / "ca.key").read_bytes(), None)
-    nb = x509.CertificateBuilder().subject_name(ca.subject).issuer_name(ca.subject).public_key(ca.public_key())
-    nb = nb.serial_number(ca.serial_number).not_valid_before(ca.not_valid_before_utc)
-    nb = nb.not_valid_after(ca.not_valid_after_utc)
-    for ext in ca.extensions:
-        nb = nb.add_extension(ext.value, ext.critical)
-    nb = nb.add_extension(x509.SubjectKeyIdentifier.from_public_key(ca.public_key()), False)
-    ca = nb.sign(ca_key, hashes.SHA256())
-    (certs / "ca.pem").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
-    leaf = x509.load_pem_x509_certificate((certs / "server.pem").read_bytes())
-    b = (x509.CertificateBuilder().subject_name(leaf.subject).issuer_name(ca.subject)
-         .public_key(leaf.public_key()).serial_number(leaf.serial_number)
-         .not_valid_before(leaf.not_valid_before_utc).not_valid_after(leaf.not_valid_after_utc))
-    for ext in leaf.extensions:
-        b = b.add_extension(ext.value, ext.critical)
-    b = b.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
-    (certs / "server.pem").write_bytes(b.sign(ca_key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+def _ctx(ca: str) -> ssl.SSLContext:
+    # not create_default_context(): its strict X509 flag rejects make_ca certs (no SKI/AKI); the agent's own
+    # build_ssl_context does not set it, so this matches what the agent does
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    c.load_verify_locations(cafile=ca)
+    return c
 
 
 class Server:
@@ -94,7 +77,6 @@ class Server:
         self.url = f"https://127.0.0.1:{self.port}"
         self.certs = tmp / "certs"
         self.pin = make_ca.build(self.certs, "127.0.0.1")
-        add_aki(self.certs)
         self.ca = str(self.certs / "ca.pem")
         self.settings = Settings(db_url=f"sqlite:///{tmp / 'server.db'}", origin=self.url,
                                  policy_sk=os.urandom(32), jwt_sk=os.urandom(32),
@@ -125,7 +107,7 @@ class Parent:
         self.s = server
         with server.db() as db:
             accounts.create_parent(db, EMAIL, PASSWORD)
-        self.http = httpx.Client(base_url=server.url, verify=ssl.create_default_context(cafile=server.ca), timeout=10,
+        self.http = httpx.Client(base_url=server.url, verify=_ctx(server.ca), timeout=10,
                                  headers={"Origin": server.url})
         r = self.http.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
         assert r.status_code == 200, r.text

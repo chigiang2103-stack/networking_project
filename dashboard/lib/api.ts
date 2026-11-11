@@ -44,6 +44,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401 && !path.startsWith("/api/kid/") && !path.startsWith("/api/auth/login")) {
     csrf = null
     if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      // full reload also drops the in-memory CSRF token
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/login"
     }
     throw new ApiError(401, "Hãy đăng nhập lại")

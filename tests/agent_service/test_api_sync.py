@@ -331,3 +331,24 @@ def test_refresh_network_error_not_retried_and_not_revoked(store):
         assert not api.revoked and store.get_secret("refresh_token") == "r1"
     asyncio.run(go())
     assert calls == ["/api/device/token/refresh"]
+
+
+def test_policy_changed_push_triggers_immediate_heartbeat(syncenv):
+    srv, loop, pm, store, *_ = syncenv
+    loop.interval = 100
+
+    async def go():
+        t = asyncio.create_task(loop.run())
+        for _ in range(100):
+            if srv.hb:
+                break
+            await asyncio.sleep(0.01)
+        srv.policy = signed(2)
+        await loop.on_policy_pushed()
+        for _ in range(100):
+            if len(srv.hb) >= 2:
+                break
+            await asyncio.sleep(0.01)
+        t.cancel()
+    asyncio.run(asyncio.wait_for(go(), 5))
+    assert len(srv.hb) >= 2 and srv.hb[-1]["policy_version"] == 2

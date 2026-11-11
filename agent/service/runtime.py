@@ -122,7 +122,7 @@ class AgentRuntime:
                 enf = Enforcer(a, pm, st, cmds, events, notices, store, clock, idle, paused=lambda: tray.paused)
                 sync = SyncLoop(api, store, clock, pm, cmds, notices, outbox, st, events,
                                 state_fn=enf.heartbeat_state, interval=self.sync_interval)
-                ws = WsClient(cfg, api, cmds, sync.sync_policy)
+                ws = WsClient(cfg, api, cmds, sync.on_policy_pushed)
                 state.update(enforcer=enf, pm=pm, sync=sync)
                 netguard = Netguard(a, store, outbox.add)
                 try:

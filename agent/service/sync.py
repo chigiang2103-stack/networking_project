@@ -32,6 +32,11 @@ class SyncLoop:
         pol = await self.api.get_policy()
         self.pm.apply(pol["body"], pol["signature"])
 
+    async def on_policy_pushed(self) -> None:
+        """WS policy_changed: fetch now, then heartbeat at once so the server sees the new applied version."""
+        await self.sync_policy()
+        self.wake.set()
+
     async def _flush_audit(self) -> None:
         items = self.audit.drain()
         for i, (action, detail) in enumerate(items):

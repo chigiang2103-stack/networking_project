@@ -8,7 +8,7 @@ from ..db import get_db
 from ..schemas import ChildIn, ChildPatch, PolicyPut
 from .kid import make_link
 from ..security.sessions_csrf import current_parent, current_parent_csrf
-from ..services import audit, children, enrollment, policy
+from ..services import audit, children, data, enrollment, policy
 
 router = APIRouter(prefix="/api/children")
 
@@ -84,3 +84,12 @@ def kid_link(child_id: int, request: Request, parent=Depends(current_parent_csrf
              db: DbSession = Depends(get_db)):
     children.get_child(db, parent.id, child_id)
     return {"url": make_link(_st(request), child_id)}
+
+
+@router.delete("/{child_id}/data")
+async def wipe_data(child_id: int, request: Request, parent=Depends(current_parent_csrf),
+                    db: DbSession = Depends(get_db)):
+    counts = await data.wipe_child(db, parent.id, child_id, f"parent:{parent.id}",
+                                   request.client.host if request.client else None,
+                                   request.app.state.hub, utcnow())
+    return {"deleted": counts}

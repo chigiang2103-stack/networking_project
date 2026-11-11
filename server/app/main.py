@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -5,6 +8,7 @@ from .clock import utcnow
 from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
+from .jobs import retention
 from .routers import auth, children, device, devices, enroll, kid, reports, requests
 from .security.ratelimit import TokenBucket
 from .ws import hub as ws_hub
@@ -12,7 +16,15 @@ from .ws import hub as ws_hub
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
-    app = FastAPI(title="OGK Server")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task = asyncio.create_task(retention.run_forever(app)) if settings.run_jobs else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="OGK Server", lifespan=lifespan)
     app.state.settings = settings
     app.state.SessionLocal = make_sessionmaker(settings.db_url)
     app.state.auth_bucket = TokenBucket(10, 60)

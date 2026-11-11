@@ -1,0 +1,34 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from .clock import utcnow
+from .config import Settings, load_settings
+from .db import make_sessionmaker
+from .errors import AuthError, Conflict, NotFound
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    app = FastAPI(title="OGK Server")
+    app.state.settings = settings
+    app.state.SessionLocal = make_sessionmaker(settings.db_url)
+
+    @app.exception_handler(NotFound)
+    async def _nf(_: Request, __: NotFound):
+        return JSONResponse({"detail": "Không tìm thấy"}, status_code=404)
+
+    @app.exception_handler(Conflict)
+    async def _cf(_: Request, e: Conflict):
+        return JSONResponse({"detail": e.detail}, status_code=409)
+
+    @app.exception_handler(AuthError)
+    async def _ae(_: Request, e: AuthError):
+        if e.code == "locked":
+            return JSONResponse({"detail": "Tài khoản tạm khóa"}, status_code=423)
+        return JSONResponse({"detail": "Thông tin đăng nhập không đúng"}, status_code=401)
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "server_time": utcnow().isoformat() + "Z"}
+
+    return app

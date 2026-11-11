@@ -231,3 +231,103 @@ def test_heartbeat_ack_of_foreign_command_ignored(client, parent_client, device,
 def test_heartbeat_acks_max_100(client, device):
     r = client.post("/api/device/heartbeat", json=_hb(acks=list(range(101))), headers=device["headers"])
     assert r.status_code == 422
+
+
+# 13
+def test_csv_injection_cells_are_prefixed():
+    from app.services import reports
+    s = {"days": [], "top_apps": [{"subject": '=HYPERLINK("http://x")', "duration_sec": 60},
+                                  {"subject": "ok.exe", "duration_sec": 60}],
+         "top_domains": [{"subject": "@evil", "count": 1}, {"subject": "-1+1", "count": 1},
+                         {"subject": "\tx", "count": 1}]}
+    text = reports.to_csv(s)
+    assert "\"'=HYPERLINK(" in text and "'@evil," in text and "'-1+1," in text and "'\tx," in text
+    assert "\nok.exe,1\n" in text
+
+
+# 15
+def test_kid_jti_claim_is_atomic(client, parent_client, device):
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.parse import parse_qs, urlparse
+    url = parent_client.post(f"/api/children/{device['child_id']}/kid-link").json()["url"]
+    t = parse_qs(urlparse(url).query)["t"][0]
+    with ThreadPoolExecutor(8) as ex:
+        codes = list(ex.map(lambda _: client.post("/api/kid/session", json={"token": t}).status_code,
+                            range(8)))
+    assert codes.count(204) == 1
+
+
+# 16
+def test_ca_keys_created_0600(tmp_path, monkeypatch):
+    import importlib.util
+    import stat
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "mk", Path(__file__).resolve().parents[2] / "scripts" / "make_ca.py")
+    mk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mk)
+    seen = []
+    real = mk.os.open
+    monkeypatch.setattr(mk.os, "open", lambda p, f, mode=0o777: seen.append(mode) or real(p, f, mode))
+    mk.build(tmp_path, "10.0.0.1")
+    assert seen == [0o600, 0o600]
+    assert stat.S_IMODE((tmp_path / "ca.key").stat().st_mode) == 0o600
+
+
+# 17
+def test_event_duration_over_a_day_422_and_huge_ts_422(client, device):
+    import uuid
+    base = {"idem_key": str(uuid.uuid4()), "type": "app_stop", "subject": "a.exe"}
+    h = device["headers"]
+    r = client.post("/api/device/events", headers=h, json={"events": [{**base, "ts": "2026-11-11T08:00:00Z", "duration_sec": 86401}]})
+    assert r.status_code == 422
+    r = client.post("/api/device/events", headers=h, json={"events": [{**base, "ts": "0001-01-01T00:00:00+14:00"}]})
+    assert r.status_code == 422
+
+
+def test_event_foreign_policy_id_stored_as_null(client, device, db):
+    import uuid
+    ok = {"idem_key": str(uuid.uuid4()), "ts": "2026-11-11T08:00:00Z", "type": "app_start",
+          "subject": "a.exe", "policy_id": 1}
+    own = db.query(m.Policy).filter_by(child_id=device["child_id"]).one().id
+    bad = {**ok, "idem_key": str(uuid.uuid4()), "policy_id": own + 999}
+    good = {**ok, "idem_key": str(uuid.uuid4()), "policy_id": own}
+    client.post("/api/device/events", headers=device["headers"], json={"events": [bad, good]})
+    db.expire_all()
+    got = {e.idem_key: e.policy_id for e in db.query(m.Event)}
+    assert got[bad["idem_key"]] is None and got[good["idem_key"]] == own
+
+
+# 18
+def test_retention_job_survives_purge_error(app, monkeypatch):
+    import asyncio
+    from app.jobs import retention
+    calls = []
+
+    def boom(*a, **k):
+        calls.append(1)
+        raise RuntimeError("database is locked")
+
+    async def fast_sleep(_):
+        if len(calls) >= 2:
+            raise asyncio.CancelledError
+    monkeypatch.setattr(retention, "purge", boom)
+    monkeypatch.setattr(retention.asyncio, "sleep", fast_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(retention.run_forever(app))
+    assert len(calls) == 2
+
+
+# 19
+def test_21st_pending_request_429(client, device):
+    body = {"type": "more_time", "subject": "x", "minutes": 10}
+    codes = [client.post("/api/device/requests", json=body, headers=device["headers"]).status_code
+             for _ in range(21)]
+    assert codes[:20] == [200] * 20 and codes[20] == 429
+
+
+# 20 / 21
+def test_caddyfile_uses_handle_blocks_and_lan_ip_default():
+    from pathlib import Path
+    t = (Path(__file__).resolve().parents[2] / "deploy" / "Caddyfile").read_text()
+    assert "handle @api {" in t and "{$OGK_LAN_IP:" in t and "handle {" in t

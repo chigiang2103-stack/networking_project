@@ -141,15 +141,30 @@ try {
 # ---------------------------------------------------------------- 6
 Step 6 'Khởi động OGK'
 function Fail-Service([string]$why) {
-    # Service hỏng thì DNS/tường lửa chưa bị đổi (chỉ runtime đang chạy mới đổi chúng).
-    # Tắt service để Service Recovery không khởi động lại mãi một bản cài lỗi.
-    Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
+    # Service có thể đã kịp chiếm DNS (127.0.0.1) rồi mới chết; khi đó không còn gì khôi phục
+    # DNS. Vì vậy luôn: tắt service (để Recovery không bật lại), dừng nó, rồi tự trả mạng về như cũ.
     sc.exe config $Svc start= disabled | Out-Null
+    Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
     Write-Host ''
     Write-Host "LỖI: service OGKAgent $why." -ForegroundColor Red
-    Write-Host '  Máy CHƯA bị đổi DNS hay tường lửa; service đã được tắt (Disabled).'
-    Write-Host '  Xem lý do: Event Viewer > Windows Logs > Application, lọc nguồn "Python Service" và "OGKAgent".'
-    Write-Host "  Sửa xong chạy lại install.ps1 (tự bật lại service), hoặc gỡ bằng '$InstallDir\uninstall.ps1'."
+    Write-Host '  Đang trả mạng của máy về như trước khi cài...'
+    $netOk = $false
+    try {
+        & (Join-Path $InstallDir 'uninstall.ps1') -NetworkOnly
+        $netOk = ($LASTEXITCODE -eq 0)
+    } catch { Write-Host "  $($_.Exception.Message)" }
+    Write-Host ''
+    Write-Host '  - Service OGKAgent đã được TẮT (Disabled), không tự chạy lại.'
+    if ($netOk) {
+        Write-Host '  - Mạng đã trở lại như cũ: card trỏ DNS vào 127.0.0.1 đã về tự động (DHCP),'
+        Write-Host '    đã xóa luật tường lửa OGK-* và policy DoH của trình duyệt. Internet dùng bình thường.'
+    } else {
+        Write-Host '  - CHƯA trả được mạng về như cũ. Hãy chạy ngay (quyền quản trị):' -ForegroundColor Yellow
+        Write-Host "    & '$InstallDir\uninstall.ps1'"
+    }
+    Write-Host '  - Xem lý do: Event Viewer > Windows Logs > Application, lọc nguồn "Python Service" và "OGKAgent";'
+    Write-Host "    hoặc chạy: cd '$InstallDir'; & '$PyExe' -m service.win_service debug"
+    Write-Host "  - Sửa xong chạy lại install.ps1 (tự bật lại service), hoặc gỡ hẳn bằng '$InstallDir\uninstall.ps1'."
     exit 1
 }
 try { Start-Service -Name $Svc -ErrorAction Stop } catch { Fail-Service "không khởi động được ($($_.Exception.Message))" }

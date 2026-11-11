@@ -35,7 +35,7 @@ Trên máy Windows của con:
    Script in từng bước bằng tiếng Việt: kiểm tra quyền và Python → chép vào `C:\Program Files\OGK\agent`
    + cài thư viện vào Python chung + `pywin32_postinstall` → ghi `config.json`, tin cậy CA lab → cài service (tự khởi động, tự phục hồi sau 5 s,
    chạy cả Safe Mode có mạng) → ghép đôi → khởi động và **kiểm tra service thật sự Running**
-   (nếu không: script tắt service, in hướng dẫn xem Event Viewer; DNS/tường lửa chưa bị đổi).
+   (nếu không: script tắt service, trả DNS/tường lửa về như cũ và in hướng dẫn xem Event Viewer).
 6. Kiểm tra: `nslookup example.com` phải thấy server `127.0.0.1`; đăng nhập tài khoản con thấy biểu tượng OGK
    và lời chào. Windows 11 giấu biểu tượng mới vào mũi tên `^`; tray OGK tự bật hiển thị cho chính nó
    (`IsPromoted`). Nếu vẫn bị giấu, vào **Settings > Personalization > Taskbar > Other system tray icons**,
@@ -94,7 +94,8 @@ phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục 
 
 ## Xử lý sự cố
 
-- **Service không chạy (lỗi 1053 hoặc không tìm thấy module):** `install.ps1` đã tắt service và in lỗi. Xem
+- **Service không chạy (lỗi 1053 hoặc không tìm thấy module):** `install.ps1` đã tắt service, tự trả mạng về như
+  cũ (`uninstall.ps1 -NetworkOnly`: card trỏ 127.0.0.1 về DHCP, xóa luật `OGK-*`, xóa policy DoH) và in lỗi. Xem
   Event Viewer > Windows Logs > Application (nguồn `Python Service` / `OGKAgent`). Thử chạy
   `py -3 -m service.win_service debug` trong `C:\Program Files\OGK\agent` để thấy traceback; kiểm tra
   `C:\Program Files\Python3xx\pythonservice.exe` tồn tại và `pywintypes3xx.dll` có trong `C:\Windows\System32`

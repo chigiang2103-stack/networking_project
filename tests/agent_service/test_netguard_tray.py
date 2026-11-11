@@ -104,3 +104,78 @@ def test_later_dns_not_added_to_upstreams(adapter, store, audit):
     assert ng.upstreams == ["192.0.2.53"] and adapter.dns["New"] == ["127.0.0.1"]
     ng.restore()
     assert adapter.dns["New"] == ["8.8.8.8"]
+
+
+def _record(store):
+    import json
+    raw = store.get_secret("original_dns")
+    return json.loads(raw) if raw else raw
+
+
+def test_restore_keeps_record_for_cards_that_failed(adapter, store, audit):
+    adapter.dns = {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    ng = Netguard(adapter, store, audit.add)
+    ng.apply()
+    real = adapter.set_dns
+
+    def flaky(iface, servers):
+        if iface == "A":
+            raise OSError("boom")
+        real(iface, servers)
+    adapter.set_dns = flaky
+    ng.restore()
+    assert adapter.dns == {"A": ["127.0.0.1"], "B": ["192.0.2.2"]}
+    assert _record(store) == {"A": ["192.0.2.1"]}
+    adapter.set_dns = real
+    ng.restore()
+    assert adapter.dns == {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    assert not _record(store)
+    # a fresh process after a crash retries exactly the failed card from the record
+    adapter.dns["A"] = ["127.0.0.1"]
+    store.set_secret("original_dns", '{"A": ["192.0.2.1"]}')
+    adapter.calls.clear()
+    Netguard(adapter, store, audit.add).restore()
+    assert [c for c in adapter.calls if c[0] == "set_dns"] == [("set_dns", "A", ["192.0.2.1"])]
+
+
+def test_restore_clears_record_only_when_all_cards_restored(adapter, store, audit):
+    adapter.dns = {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    ng = Netguard(adapter, store, audit.add)
+    ng.apply()
+    assert _record(store) == {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    ng.restore()
+    assert adapter.dns == {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    assert not _record(store) and ng.original == {}
+
+
+def test_restore_without_any_record_touches_no_dns_and_writes_nothing(adapter, store, audit):
+    writes = []
+    real_set = store.set_secret
+    store.set_secret = lambda k, v: (writes.append((k, v)), real_set(k, v))
+    Netguard(adapter, store, audit.add).restore()
+    assert not [c for c in adapter.calls if c[0] == "set_dns"]
+    assert not [w for w in writes if w[0] == "original_dns"]
+    assert store.get_secret("original_dns") is None
+    names = [c[0] for c in adapter.calls]
+    assert "remove_firewall" in names and "remove_browser_policy" in names
+
+
+def test_restore_cleanup_failure_does_not_block_or_lose_record_logic(adapter, store, audit):
+    adapter.dns = {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    ng = Netguard(adapter, store, audit.add)
+    ng.apply()
+
+    def boom():
+        raise OSError("firewall")
+    adapter.remove_firewall = boom
+    ng.restore()  # must not raise
+    assert adapter.dns == {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    assert ("remove_browser_policy",) in adapter.calls
+    assert not _record(store)
+
+
+def test_restore_never_raises_on_unreadable_record(adapter, store, audit):
+    store.set_secret("original_dns", "{not json")
+    Netguard(adapter, store, audit.add).restore()
+    assert ("remove_firewall",) in adapter.calls
+    assert not [c for c in adapter.calls if c[0] == "set_dns"]

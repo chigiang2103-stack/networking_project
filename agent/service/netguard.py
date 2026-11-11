@@ -84,14 +84,28 @@ class Netguard:
                 log.exception("watchdog failed")
 
     def restore(self) -> None:
-        self._load_saved()
-        if not self.original:
-            return  # nothing known to restore: touch nothing, keep any record
-        steps = [lambda i=i, sv=sv: self.a.set_dns(i, sv) for i, sv in self.original.items()]
-        steps += [self.a.remove_firewall, self.a.remove_browser_policy, self.a.flush_dns_cache,
-                  lambda: self.store.set_secret("original_dns", "")]
-        for step in steps:  # best effort: one failing card must not leave the rest unrestored
+        """Best effort, never raises; the record keeps exactly the cards not yet put back."""
+        try:
+            self._load_saved()
+            saved = dict(self.original)
+        except Exception:
+            log.exception("original DNS record unreadable")
+            saved = {}
+        failed = {}
+        for iface, servers in saved.items():  # one failing card must not leave the rest unrestored
             try:
+                self.a.set_dns(iface, servers)
+            except Exception:
+                log.exception("restoring DNS of %s failed", iface)
+                failed[iface] = servers
+        if saved:  # nothing known -> never write the record, it may be all that is left
+            self.original = failed
+            try:
+                self.store.set_secret("original_dns", json.dumps(failed) if failed else "")
+            except Exception:
+                log.exception("could not update the original DNS record")
+        for step in (self.a.remove_firewall, self.a.remove_browser_policy, self.a.flush_dns_cache):
+            try:  # only removes OGK's own rules/policy, harmless when nothing is there
                 step()
             except Exception:
-                log.exception("restore step failed")
+                log.warning("restore cleanup step failed", exc_info=True)

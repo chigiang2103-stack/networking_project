@@ -127,12 +127,14 @@ def test_busy_port_with_crash_record_restores_original_dns(adapter, tmp_path):
     s.close()
 
 
-def test_busy_port_without_record_changes_nothing(adapter, tmp_path):
+def test_busy_port_without_record_touches_no_dns(adapter, tmp_path):
     _enrolled(adapter, tmp_path)
     blocker, c = _busy_cfg(adapter, tmp_path)
     drive(AgentRuntime(adapter, c, sync_interval=0.05, tray_interval=0.05), lambda: None)
     blocker.close()
-    assert not [x for x in adapter.calls if x[0] in ("set_dns", "remove_firewall")]
+    assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]}
+    assert not [x for x in adapter.calls if x[0] == "set_dns"]
+    assert ("remove_firewall",) in adapter.calls  # OGK-only cleanup always runs (spec rule 3)
     s = Store(adapter)
     assert s.get_secret("original_dns") is None
     s.close()

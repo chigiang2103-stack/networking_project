@@ -26,6 +26,7 @@ try { Start-Transcript -Path (Join-Path $env:windir 'Temp\ogk-uninstall.log') -F
 Set-Location $env:SystemRoot  # không đứng trong thư mục sắp xóa
 
 Step 1 'Dừng service OGKAgent và tray'
+$svcPid = (Get-CimInstance Win32_Service -Filter "Name='$Svc'" -ErrorAction SilentlyContinue).ProcessId
 if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) {
     sc.exe config $Svc start= disabled | Out-Null  # để Service Recovery không bật lại giữa chừng
     Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
@@ -34,9 +35,14 @@ if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) {
         Start-Sleep -Seconds 1
     }
 }
+# pythonservice.exe nằm trong thư mục Python chung: dừng theo PID của chính service OGKAgent.
+# Kiểm tra tên để không giết nhầm tiến trình khác nếu PID đã được dùng lại.
+if ($svcPid) {
+    Get-Process -Id $svcPid -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessName -eq 'pythonservice' } | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
-    ($_.ExecutablePath -like "$InstallRoot\*") -or ($_.CommandLine -like '*-m tray.main*') -or
-    ($_.CommandLine -like '*-m tray.webview*')
+    ($_.CommandLine -like '*-m tray.main*') -or ($_.CommandLine -like '*-m tray.webview*')
 } | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null }
 
 Step 2 'Xóa service'

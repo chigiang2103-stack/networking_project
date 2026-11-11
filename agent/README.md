@@ -33,8 +33,9 @@ Trên máy Windows của con:
    .\install.ps1 -ServerUrl https://ogk.lab -CaFile C:\ogk-src\ca.pem -Spki <hex> -EnrollCode ABCD-1234
    ```
    Script in từng bước bằng tiếng Việt: kiểm tra quyền và Python → chép vào `C:\Program Files\OGK\agent`
-   + venv + thư viện → ghi `config.json`, tin cậy CA lab → cài service (tự khởi động, tự phục hồi sau 5 s,
-   chạy cả Safe Mode có mạng) → ghép đôi → khởi động.
+   + cài thư viện vào Python chung + `pywin32_postinstall` → ghi `config.json`, tin cậy CA lab → cài service (tự khởi động, tự phục hồi sau 5 s,
+   chạy cả Safe Mode có mạng) → ghép đôi → khởi động và **kiểm tra service thật sự Running**
+   (nếu không: script tắt service, in hướng dẫn xem Event Viewer; DNS/tường lửa chưa bị đổi).
 6. Kiểm tra: `nslookup example.com` phải thấy server `127.0.0.1`; đăng nhập tài khoản con thấy biểu tượng OGK
    và lời chào. Windows 11 có thể giấu biểu tượng mới vào mũi tên `^` — vào **Settings > Personalization >
    Taskbar > Other system tray icons**, bật **OGK** để biểu tượng luôn hiện.
@@ -43,14 +44,18 @@ Trên máy Windows của con:
 (`C:\ProgramData\OGK`), `assets_dir` (`C:\Program Files\OGK\agent\data`, chứa `categories.csv`,
 `default_policy.json`).
 
-Lệnh hữu ích (PowerShell quản trị, trong `C:\Program Files\OGK\agent`):
+Agent **không dùng venv**: thư viện được cài vào Python "for all users" (ví dụ `C:\Program Files\Python311`)
+vì service pywin32 chạy trong `pythonservice.exe` của chính Python đó — đây là cách cài service pywin32
+thông dụng và ít lỗi nhất. Tray chạy bằng `pythonw.exe` cùng thư mục.
+
+Lệnh hữu ích (PowerShell quản trị, trong `C:\Program Files\OGK\agent`; `py` = Python chung):
 ```powershell
-.\venv\Scripts\python.exe -m service.win_service enroll --code ABCD-1234 [--name "May-cua-Bin"]
-.\venv\Scripts\python.exe -m service.win_service stop | start
-.\venv\Scripts\python.exe -m service.win_service debug   # chạy ở foreground để xem log (dừng service trước)
+py -3 -m service.win_service enroll --code ABCD-1234 [--name "May-cua-Bin"]
+py -3 -m service.win_service stop | start
+py -3 -m service.win_service debug   # chạy ở foreground để xem log (dừng service trước)
 ```
 Ở chế độ `debug` service chạy bằng tài khoản quản trị chứ không phải SYSTEM nên không tự mở được tray trong
-phiên của con; tự mở tray bằng `.\venv\Scripts\pythonw.exe -m tray.main` trong phiên cần thử.
+phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục agent) ở phiên cần thử.
 
 ## Cách gỡ
 
@@ -77,12 +82,22 @@ phiên của con; tự mở tray bằng `.\venv\Scripts\pythonw.exe -m tray.main
 | Dữ liệu | `C:\ProgramData\OGK` (SYSTEM + Administrators; Users chỉ xem thư mục và đọc `tray.token`) |
 | Chứng chỉ | CA lab trong `Cert:\LocalMachine\Root` |
 
+## Giới hạn đã biết
+
+- Danh sách DNS gốc (upstream) được cố định lúc OGK chiếm DNS. Đổi sang mạng khác (Wi‑Fi khác, DNS khác) thì
+  cần khởi động lại service (`Restart-Service OGKAgent`) để nhận DNS mới. Phù hợp phạm vi đồ án (VM/máy bàn trong LAN).
+- Tường lửa chặn cổng 53 tới mọi máy chủ trừ DNS gốc của máy; một chương trình hỏi thẳng IP của DNS gốc
+  (ví dụ `nslookup ten-mien 192.168.1.1`) vẫn đi qua. Trình duyệt dùng DNS hệ thống (127.0.0.1) nên vẫn bị lọc.
+- Truy cập web bằng địa chỉ IP trực tiếp không bị lọc (giới hạn của lọc DNS).
+- Thư viện Python của agent được cài vào Python chung và không bị gỡ cùng OGK.
+
 ## Xử lý sự cố
 
-- **Service không chạy (lỗi 1053 hoặc không tìm thấy module):** xem Event Viewer > Windows Logs > Application
-  (nguồn `OGKAgent`/`Python Service`). pywin32 cần `pythonservice.exe` và `pywintypes3xx.dll` đặt đúng chỗ; lệnh
-  `install` tự chép chúng, nếu vẫn lỗi chạy:
-  `.\venv\Scripts\python.exe .\venv\Scripts\pywin32_postinstall.py -install` rồi cài lại service.
+- **Service không chạy (lỗi 1053 hoặc không tìm thấy module):** `install.ps1` đã tắt service và in lỗi. Xem
+  Event Viewer > Windows Logs > Application (nguồn `Python Service` / `OGKAgent`). Thử chạy
+  `py -3 -m service.win_service debug` trong `C:\Program Files\OGK\agent` để thấy traceback; kiểm tra
+  `C:\Program Files\Python3xx\pythonservice.exe` tồn tại và `pywintypes3xx.dll` có trong `C:\Windows\System32`
+  (do `pywin32_postinstall -install` chép). Sửa xong chạy lại `install.ps1`.
 - **Không thấy biểu tượng:** xem mục 6 ở trên (khay bị thu gọn); kiểm tra `tray_missing` trên dashboard.
 - **Mất mạng hoàn toàn sau khi cài:** chạy `uninstall.ps1` (khôi phục DNS và xóa luật tường lửa), báo lỗi kèm
   Event Viewer.

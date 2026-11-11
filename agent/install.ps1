@@ -18,8 +18,6 @@ $Svc        = 'OGKAgent'
 $InstallDir = Join-Path $env:ProgramFiles 'OGK\agent'
 $AssetsDir  = Join-Path $InstallDir 'data'
 $DataDir    = Join-Path $env:ProgramData 'OGK'
-$Venv       = Join-Path $InstallDir 'venv'
-$VenvPy     = Join-Path $Venv 'Scripts\python.exe'
 $SourceDir  = $PSScriptRoot
 $RepoData   = Join-Path (Split-Path $SourceDir -Parent) 'data'
 $CodeItems  = 'ogk_core', 'ogk_win', 'service', 'tray', 'requirements.txt', 'requirements-core.txt',
@@ -58,7 +56,7 @@ if (-not (Test-Path $CaFile)) { Fail "Không thấy file CA: $CaFile" }
 Info "Python: $PyExe"
 
 # ---------------------------------------------------------------- 2
-Step 2 "Sao chép agent vào $InstallDir và cài thư viện"
+Step 2 "Sao chép agent vào $InstallDir và cài thư viện vào Python chung"
 if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) {
     Info 'Đã có bản cài trước: dừng service để cập nhật.'
     Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
@@ -70,21 +68,23 @@ foreach ($item in $CodeItems) {
     Remove-Item -Path (Join-Path $InstallDir $item) -Recurse -Force -ErrorAction SilentlyContinue
     Copy-Item -Path $src -Destination $InstallDir -Recurse -Force
 }
-Get-ChildItem -Path $InstallDir -Recurse -Directory -Filter '__pycache__' |
-    Where-Object { $_.FullName -notlike "$Venv\*" } | Remove-Item -Recurse -Force
+Get-ChildItem -Path $InstallDir -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
 foreach ($f in 'categories.csv', 'default_policy.json') {
     $src = Join-Path $RepoData $f
     if (-not (Test-Path $src)) { Fail "Thiếu $src (thư mục data của repo)." }
     Copy-Item -Path $src -Destination $AssetsDir -Force
 }
-if (-not (Test-Path $VenvPy)) {
-    Info 'Tạo môi trường Python riêng (venv)...'
-    & $PyExe -m venv $Venv; Check 'Tạo venv thất bại'
-}
+# Không dùng venv: service pywin32 chạy trong pythonservice.exe, cách chắc chắn nhất là cài thẳng
+# vào Python "for all users" rồi chạy pywin32_postinstall (chép pywintypes/pythoncom vào System32).
 Info 'Cài thư viện (pip)...'
-& $VenvPy -m pip install --disable-pip-version-check -q -r (Join-Path $InstallDir 'requirements.txt'); Check 'pip install thất bại'
+& $PyExe -m pip install --disable-pip-version-check -q -r (Join-Path $InstallDir 'requirements.txt'); Check 'pip install thất bại'
+$PyHome = Split-Path $PyExe -Parent
+$PostInstall = Join-Path $PyHome 'Scripts\pywin32_postinstall.py'
+Info 'Chạy pywin32_postinstall -install...'
+if (Test-Path $PostInstall) { & $PyExe $PostInstall -install -silent | Out-Null } else { & $PyExe -m pywin32_postinstall -install -silent | Out-Null }
+Check 'pywin32_postinstall thất bại'
 # Tài khoản trẻ không ghi được vào Program Files, nên biên dịch sẵn .pyc cho tray chạy nhanh.
-& $VenvPy -m compileall -q (Join-Path $InstallDir 'ogk_core') (Join-Path $InstallDir 'ogk_win') `
+& $PyExe -m compileall -q (Join-Path $InstallDir 'ogk_core') (Join-Path $InstallDir 'ogk_win') `
     (Join-Path $InstallDir 'service') (Join-Path $InstallDir 'tray') | Out-Null
 
 # ---------------------------------------------------------------- 3
@@ -111,7 +111,7 @@ Step 4 'Cài Windows Service "OGKAgent" (tự khởi động, tự phục hồi)
 Push-Location $InstallDir
 try {
     $verb = if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) { 'update' } else { 'install' }
-    & $VenvPy -m service.win_service --startup auto $verb; Check "Cài service ($verb) thất bại"
+    & $PyExe -m service.win_service --startup auto $verb; Check "Cài service ($verb) thất bại"
 } finally { Pop-Location }
 sc.exe failure $Svc reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 Check 'Đặt Service Recovery thất bại'
@@ -131,17 +131,31 @@ Write-Host ''
 if (-not $EnrollCode) { $EnrollCode = (Read-Host 'Nhập mã ghép đôi lấy từ trang phụ huynh (ví dụ ABCD-1234)').Trim() }
 Push-Location $InstallDir
 try {
-    & $VenvPy -m service.win_service enroll --code $EnrollCode
+    & $PyExe -m service.win_service enroll --code $EnrollCode
     if ($LASTEXITCODE -ne 0) {
         Write-Host '  Chưa ghép đôi được (mã sai/hết hạn hoặc chưa tới được máy chủ).' -ForegroundColor Yellow
-        Write-Host "  Làm lại sau: cd '$InstallDir'; .\venv\Scripts\python.exe -m service.win_service enroll --code <MÃ>"
+        Write-Host "  Làm lại sau: cd '$InstallDir'; & '$PyExe' -m service.win_service enroll --code <MÃ>"
     } else { Info 'Đã ghép đôi.' }
 } finally { Pop-Location }
 
 # ---------------------------------------------------------------- 6
 Step 6 'Khởi động OGK'
-Start-Service -Name $Svc
-(Get-Service -Name $Svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+function Fail-Service([string]$why) {
+    # Service hỏng thì DNS/tường lửa chưa bị đổi (chỉ runtime đang chạy mới đổi chúng).
+    # Tắt service để Service Recovery không khởi động lại mãi một bản cài lỗi.
+    Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
+    sc.exe config $Svc start= disabled | Out-Null
+    Write-Host ''
+    Write-Host "LỖI: service OGKAgent $why." -ForegroundColor Red
+    Write-Host '  Máy CHƯA bị đổi DNS hay tường lửa; service đã được tắt (Disabled).'
+    Write-Host '  Xem lý do: Event Viewer > Windows Logs > Application, lọc nguồn "Python Service" và "OGKAgent".'
+    Write-Host "  Sửa xong chạy lại install.ps1 (tự bật lại service), hoặc gỡ bằng '$InstallDir\uninstall.ps1'."
+    exit 1
+}
+try { Start-Service -Name $Svc -ErrorAction Stop } catch { Fail-Service "không khởi động được ($($_.Exception.Message))" }
+try { (Get-Service -Name $Svc).WaitForStatus('Running', [TimeSpan]::FromSeconds(30)) } catch { Fail-Service 'không vào trạng thái Running sau 30 giây' }
+Start-Sleep -Seconds 5  # lỗi import/cấu hình thường làm service dừng ngay sau khi chạy
+if ((Get-Service -Name $Svc).Status -ne 'Running') { Fail-Service 'dừng ngay sau khi khởi động' }
 Info 'OGKAgent đang chạy.'
 Write-Host ''
 Write-Host 'KIỂM TRA NHANH:' -ForegroundColor Green

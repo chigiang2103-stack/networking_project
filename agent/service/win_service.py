@@ -1,0 +1,104 @@
+"""Windows Service "OGKAgent" — vỏ mỏng quanh AgentRuntime.
+
+    python -m service.win_service --startup auto install | start | stop | remove
+    python -m service.win_service enroll --code XXXX-XXXX [--name <tên máy>]
+    python -m service.win_service debug      # chạy runtime ở foreground (Ctrl+C để dừng)
+"""
+import argparse
+import asyncio
+import os
+import socket
+import sys
+
+# pythonservice.exe nạp file này theo đường dẫn (thêm agent\service vào sys.path),
+# nên tự thêm thư mục agent để `import service.*`, `ogk_win.*` chạy được.
+AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if AGENT_DIR not in sys.path:
+    sys.path.insert(0, AGENT_DIR)
+
+import servicemanager  # noqa: E402
+import win32service  # noqa: E402
+import win32serviceutil  # noqa: E402
+
+CONFIG_PATH = os.path.join(AGENT_DIR, "config.json")
+SERVICE_ACCEPT_SESSIONCHANGE = getattr(win32service, "SERVICE_ACCEPT_SESSIONCHANGE", 0x80)
+SERVICE_CONTROL_SESSIONCHANGE = getattr(win32service, "SERVICE_CONTROL_SESSIONCHANGE", 14)
+
+
+def _make_runtime():
+    from ogk_win.adapter import RealWinAdapter
+    from service.config import load_config
+    from service.runtime import AgentRuntime
+    adapter = RealWinAdapter()
+    return adapter, AgentRuntime(adapter, load_config(CONFIG_PATH))
+
+
+class OGKService(win32serviceutil.ServiceFramework):
+    _svc_name_ = "OGKAgent"
+    _svc_display_name_ = "OGK - Đồng hành cùng con (Agent)"
+    _svc_description_ = (
+        "Phần mềm hỗ trợ cha mẹ quản lý thời gian dùng máy và lọc trang web cho trẻ. "
+        "Không ẩn: luôn có biểu tượng OGK ở khay hệ thống, trẻ được thông báo và xem được "
+        "dữ liệu ghi nhận. Gỡ cài đặt bằng mật khẩu phụ huynh hoặc uninstall.ps1 (quyền quản trị).")
+
+    def __init__(self, args):
+        super().__init__(args)
+        self.adapter = None
+        self.runtime = None
+
+    def GetAcceptedControls(self):
+        return super().GetAcceptedControls() | SERVICE_ACCEPT_SESSIONCHANGE
+
+    def SvcOtherEx(self, control, event_type, data):
+        if control == SERVICE_CONTROL_SESSIONCHANGE and self.adapter is not None:
+            self.adapter.note_session_event(event_type, data[0])
+
+    def SvcDoRun(self):
+        servicemanager.LogInfoMsg("OGKAgent starting")
+        try:
+            self.adapter, self.runtime = _make_runtime()
+            asyncio.run(self.runtime.run())
+        except Exception as e:
+            servicemanager.LogErrorMsg(f"OGKAgent crashed: {e!r}")
+            raise
+        servicemanager.LogInfoMsg("OGKAgent stopped")
+
+    def SvcStop(self):
+        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
+        if self.runtime is not None:
+            self.runtime.request_stop()
+
+
+def _enroll(argv: list[str]) -> None:
+    p = argparse.ArgumentParser(prog="service.win_service enroll")
+    p.add_argument("--code", required=True)
+    p.add_argument("--name", default=socket.gethostname())
+    a = p.parse_args(argv)
+    from ogk_win.adapter import RealWinAdapter
+    from service.config import load_config
+    from service.enrollment import enroll
+    adapter = RealWinAdapter()
+    adapter.secure_data_dir()  # ACL phải có trước khi bí mật thiết bị được ghi ra đĩa
+    asyncio.run(enroll(adapter, load_config(CONFIG_PATH), a.code, a.name))
+
+
+def _debug() -> None:
+    _adapter, runtime = _make_runtime()
+    try:
+        asyncio.run(runtime.run())
+    except KeyboardInterrupt:
+        pass
+
+
+def main() -> None:
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "enroll":
+        _enroll(sys.argv[2:])
+    elif cmd == "debug":
+        _debug()
+    else:
+        win32serviceutil.HandleCommandLine(OGKService)
+
+
+if __name__ == "__main__":
+    main()

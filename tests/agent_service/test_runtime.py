@@ -101,3 +101,38 @@ def test_firewall_failure_restores_dns(adapter, tmp_path):
     drive(rt, lambda: seen.update(dns=dict(adapter.dns)))
     assert seen["dns"] == {"Wi-Fi": ["192.0.2.53"]}  # restored right away, not left on 127.0.0.1
     assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]}
+
+
+def _busy_cfg(adapter, tmp_path):
+    import dataclasses
+    import socket
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    blocker.bind(("127.0.0.1", 0))
+    return blocker, dataclasses.replace(cfg(adapter, tmp_path), dns_port=blocker.getsockname()[1])
+
+
+def test_busy_port_with_crash_record_restores_original_dns(adapter, tmp_path):
+    import json
+    _enrolled(adapter, tmp_path)
+    s = Store(adapter)
+    s.set_secret("original_dns", json.dumps({"Wi-Fi": ["192.0.2.53"]}))
+    s.close()
+    adapter.dns = {"Wi-Fi": ["127.0.0.1"]}  # previous run crashed with DNS on the agent
+    blocker, c = _busy_cfg(adapter, tmp_path)
+    drive(AgentRuntime(adapter, c, sync_interval=0.05, tray_interval=0.05), lambda: None)
+    blocker.close()
+    assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]}
+    s = Store(adapter)
+    assert s.get_secret("original_dns") == ""
+    s.close()
+
+
+def test_busy_port_without_record_changes_nothing(adapter, tmp_path):
+    _enrolled(adapter, tmp_path)
+    blocker, c = _busy_cfg(adapter, tmp_path)
+    drive(AgentRuntime(adapter, c, sync_interval=0.05, tray_interval=0.05), lambda: None)
+    blocker.close()
+    assert not [x for x in adapter.calls if x[0] in ("set_dns", "remove_firewall")]
+    s = Store(adapter)
+    assert s.get_secret("original_dns") is None
+    s.close()

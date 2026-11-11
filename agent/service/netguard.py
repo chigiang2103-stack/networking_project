@@ -44,11 +44,14 @@ class Netguard:
                         self.upstreams.append(s)
         self.store.set_secret("original_dns", json.dumps(self.original))
 
+    def _load_saved(self) -> None:
+        saved = self.store.get_secret("original_dns")  # survives a crash after set_dns
+        if saved and not self.original:
+            self.original = json.loads(saved)
+
     def apply(self) -> None:
         self._note_boot()
-        saved = self.store.get_secret("original_dns")  # survives a crash after set_dns
-        if saved:
-            self.original = json.loads(saved)
+        self._load_saved()
         current = self.a.get_dns()
         self._remember(current, learn_upstreams=True)
         if not self.upstreams:
@@ -81,6 +84,9 @@ class Netguard:
                 log.exception("watchdog failed")
 
     def restore(self) -> None:
+        self._load_saved()
+        if not self.original:
+            return  # nothing known to restore: touch nothing, keep any record
         steps = [lambda i=i, sv=sv: self.a.set_dns(i, sv) for i, sv in self.original.items()]
         steps += [self.a.remove_firewall, self.a.remove_browser_policy, self.a.flush_dns_cache,
                   lambda: self.store.set_secret("original_dns", "")]

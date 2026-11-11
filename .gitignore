@@ -16,3 +16,4 @@ certs/
 
 # tài liệu đề bài, không đưa lên repo
 content/
+.superpowers/

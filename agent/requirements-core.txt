@@ -1,0 +1,6 @@
+# phần lõi + service logic, chạy được trên macOS/Linux/Windows
+dnslib
+cryptography
+httpx
+websockets
+tldextract

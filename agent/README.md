@@ -37,8 +37,9 @@ Trên máy Windows của con:
    chạy cả Safe Mode có mạng) → ghép đôi → khởi động và **kiểm tra service thật sự Running**
    (nếu không: script tắt service, in hướng dẫn xem Event Viewer; DNS/tường lửa chưa bị đổi).
 6. Kiểm tra: `nslookup example.com` phải thấy server `127.0.0.1`; đăng nhập tài khoản con thấy biểu tượng OGK
-   và lời chào. Windows 11 có thể giấu biểu tượng mới vào mũi tên `^` — vào **Settings > Personalization >
-   Taskbar > Other system tray icons**, bật **OGK** để biểu tượng luôn hiện.
+   và lời chào. Windows 11 giấu biểu tượng mới vào mũi tên `^`; tray OGK tự bật hiển thị cho chính nó
+   (`IsPromoted`). Nếu vẫn bị giấu, vào **Settings > Personalization > Taskbar > Other system tray icons**,
+   bật **OGK**.
 
 `config.json` (xem `config.example.json`): `server_url`, `spki_sha256`, `ca_file`, `data_dir`
 (`C:\ProgramData\OGK`), `assets_dir` (`C:\Program Files\OGK\agent\data`, chứa `categories.csv`,

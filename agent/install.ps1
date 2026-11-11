@@ -161,7 +161,7 @@ Write-Host ''
 Write-Host 'KIỂM TRA NHANH:' -ForegroundColor Green
 Write-Host '  1. nslookup example.com   -> dòng "Address:" của Server phải là 127.0.0.1 (đợi ~10 giây sau khi khởi động).'
 Write-Host '  2. Đăng nhập tài khoản của con: thấy biểu tượng OGK (tròn xanh) và thông báo chào.'
-Write-Host '     Windows 11 có thể giấu biểu tượng trong mũi tên ^ : vào Settings > Personalization > Taskbar >'
-Write-Host '     Other system tray icons, bật OGK để biểu tượng luôn hiện.'
+Write-Host '     OGK tự đưa biểu tượng ra ngoài mũi tên ^ . Nếu vẫn bị giấu: Settings > Personalization > Taskbar >'
+Write-Host '     Other system tray icons, bật OGK.'
 Write-Host '  3. Windows Defender Firewall > Advanced settings > Outbound Rules: thấy các luật bắt đầu bằng OGK-.'
 Write-Host "  Gỡ cài đặt: chạy '$InstallDir\uninstall.ps1' bằng quyền quản trị, hoặc từ biểu tượng OGK (cần mật khẩu phụ huynh)."

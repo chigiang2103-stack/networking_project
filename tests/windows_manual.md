@@ -12,6 +12,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 
 | # | Bước thực hiện | Kết quả mong đợi | OK | Ghi chú |
 |---|---|---|---|---|
+| S0 | Chạy `install.ps1` tới bước 6 | In "OGKAgent đang chạy"; `Get-Service OGKAgent` = Running; `Get-CimInstance Win32_Service -Filter "Name='OGKAgent'" \| fl PathName` trỏ tới `C:\Program Files\Python3xx\pythonservice.exe`. Nếu lỗi: script in LỖI, service ở trạng thái Disabled, `Get-DnsClientServerAddress` vẫn là DNS gốc, không có luật `OGK-*`; chụp Event Viewer > Application (nguồn `Python Service`/`OGKAgent`) và output `py -3 -m service.win_service debug` | [ ] | |
 | S1 | Cài service, đăng nhập tài khoản con, bấm Win+L rồi mở khóa; đăng xuất rồi đăng nhập lại. Trong `debug` hoặc Event Viewer xem service có nhận `SERVICE_CONTROL_SESSIONCHANGE` (lock=7, unlock=8, logon=5, logoff=6) | Mỗi thao tác sinh đúng một sự kiện, `session_id` đúng phiên con | [ ] | |
 | S2 | Từ service (SYSTEM) gọi khóa: dashboard → lệnh "Khóa máy ngay" | Phiên con bị ngắt về màn hình khóa/chào của Windows trong < 5 s; KHÔNG có màn hình khóa tự vẽ; `query session` (cmd quản trị) cho phiên con trạng thái `Disc` | [ ] | |
 | S3 | Trước khi cài: `netstat -ano -p udp \| findstr :53` (và `-p tcp`). Sau khi cài: lặp lại | Trước cài không có tiến trình nào giữ 127.0.0.1:53 (nếu có, ví dụ Hyper-V/ICS/Docker → ghi lại); sau cài cổng 53 thuộc PID của `pythonservice.exe` | [ ] | |
@@ -24,7 +25,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 |---|---|---|---|---|
 | 1.1 | Chạy `install.ps1` (quyền admin) theo README, nhập mã ghép đôi | 6 bước in tiếng Việt, kết thúc "OGKAgent đang chạy"; dashboard thấy thiết bị online | [ ] | thời gian cài: |
 | 1.2 | `services.msc` | Thấy "OGK - Đồng hành cùng con (Agent)", Automatic, mô tả nói rõ không ẩn | [ ] | |
-| 1.3 | Đăng nhập tài khoản con | Biểu tượng OGK xuất hiện + thông báo "OGK đang chạy để đồng hành cùng em…" (nếu Windows giấu vào ^ thì bật trong Settings > Taskbar) | [ ] | |
+| 1.3 | Đăng nhập tài khoản con | Biểu tượng OGK xuất hiện + thông báo "OGK đang chạy để đồng hành cùng em…"; trong ≤ 1 phút biểu tượng tự nằm ngoài mũi tên ^ (tray đặt `IsPromoted=1` trong `HKCU\Control Panel\NotifyIconSettings`). Nếu vẫn bị giấu: bật trong Settings > Taskbar > Other system tray icons và ghi lại; xem `%LOCALAPPDATA%\OGK\tray.log` | [ ] | |
 | 1.4 | Bấm trái vào biểu tượng; mở menu chuột phải | Mở "Ứng dụng này ghi nhận gì về em" (có ghi nhận / không ghi nhận / ai xem / 90 ngày / Tổng đài 111); menu có dòng thời gian còn lại, KHÔNG có mục "Thoát" | [ ] | |
 | 1.5 | Menu → "Hôm nay em đã dùng gì" | Cửa sổ 420×720 mở trang `/kid` không lỗi chứng chỉ. Tắt server → bấm lại → "Chưa kết nối được với máy chủ, em thử lại sau nhé" | [ ] | |
 | 1.6 | Tài khoản con mở `C:\ProgramData\OGK` trong Explorer; thử mở `agent.db`, thư mục `secrets` | Thấy thư mục, đọc được `tray.token`; KHÔNG mở được `agent.db`, `agent.db-wal`, `secrets\` (Access denied); không ghi được file nào | [ ] | |
@@ -73,6 +74,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 |---|---|---|---|---|
 | 5.1 | Con mở Task Manager, End task tiến trình `pythonw.exe` (tray) | Tray tự chạy lại trong ≤ 5–10 s (một biểu tượng duy nhất) | [ ] | đo: |
 | 5.2 | Admin: `taskkill /F /IM pythonservice.exe` | Service tự khởi động lại sau ~5 s (Recovery); `nslookup example.com` lại chạy qua 127.0.0.1; quota đã dùng giữ nguyên | [ ] | thời gian DNS phục vụ lại: |
+| 5.2b | Lặp 5.2 bốn lần liên tiếp (chờ service chạy lại giữa các lần) | Lần thứ 4 vẫn tự khởi động lại (SCM lặp lại action cuối `restart/5000`); `sc.exe qfailure OGKAgent` hiện 3 action restart, reset 86400 | [ ] | |
 | 5.3 | Ngắt NIC của VM 10 phút, dùng máy, rồi nối lại | Vẫn đếm giờ, vẫn chặn theo chính sách đã cache; nối lại → sự kiện được đẩy lên server | [ ] | thời gian đồng bộ xong: |
 | 5.4 | Dừng server trên Mac 5 phút rồi bật lại | Như 5.3; tooltip vẫn hiện thời gian; WS nối lại | [ ] | thời gian WS nối lại: |
 | 5.5 | Dashboard gửi "Khóa máy ngay" khi máy online | Phiên con bị ngắt < 5 s | [ ] | đo: |
@@ -92,6 +94,13 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 |---|---|---|---|---|
 | 7.1 | Tài khoản con: menu → "Gỡ cài đặt (cần bố mẹ)", nhập SAI mật khẩu | "Mật khẩu chưa đúng."; OGK vẫn chạy | [ ] | |
 | 7.2 | Nhập ĐÚNG mật khẩu phụ huynh (máy online) | "Đã xác nhận. Đang gỡ cài đặt."; trong ~1 phút: service biến mất, biểu tượng tắt, dashboard có audit `uninstall` | [ ] | |
-| 7.3 | Sau 7.2 kiểm tra | Không còn luật `OGK-*`; DNS card về DHCP (`Get-DnsClientServerAddress`); không còn `DnsOverHttpsMode` trong policy; không còn khóa `SafeBoot\Network\OGKAgent`; không còn `C:\Program Files\OGK`, `C:\ProgramData\OGK`; Internet dùng bình thường | [ ] | |
+| 7.3 | Sau 7.2 kiểm tra | Không còn luật `OGK-*`; card vốn dùng DHCP trở lại DHCP (`netsh interface ipv4 show dnsservers` ghi "configured through DHCP", không phải "Statically Configured"), card vốn đặt tĩnh giữ IP cũ; không còn `DnsOverHttpsMode` trong policy; không còn khóa `SafeBoot\Network\OGKAgent`; không còn `C:\Program Files\OGK`, `C:\ProgramData\OGK`; Internet dùng bình thường | [ ] | |
 | 7.4 | Cài lại, ngắt mạng, admin chạy `uninstall.ps1` (kèm `-KeepCa` một lần, không kèm một lần) | Gỡ sạch như 7.3; có `-KeepCa` thì CA còn trong `certlm.msc` > Trusted Root | [ ] | |
 | 7.5 | Chạy `uninstall.ps1` lần thứ hai | Không lỗi đỏ, kết thúc "Đã gỡ OGK xong" | [ ] | |
+
+## 8. Giới hạn đã biết (không phải lỗi — ghi nhận khi thấy)
+
+| # | Hiện tượng | Ghi chú |
+|---|---|---|
+| L1 | Đổi VM sang mạng khác (DNS khác) khi service đang chạy → mất phân giải tên miền cho tới khi `Restart-Service OGKAgent` | Upstream cố định lúc chiếm DNS; phạm vi đồ án là VM/máy bàn trong LAN |
+| L2 | `nslookup blocked-sim-01.example <IP DNS gốc của máy>` (ví dụ router) vẫn có câu trả lời | Luật tường lửa phải chừa DNS gốc cho chính proxy; trình duyệt dùng 127.0.0.1 nên vẫn bị lọc |

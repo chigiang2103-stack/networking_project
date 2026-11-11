@@ -1,13 +1,21 @@
 """Đọc/đặt DNS của các card mạng bằng netsh (IPv4 + IPv6)."""
 import ipaddress
+import logging
+import subprocess
 import sys
 
 from ogk_win import run
 
 if sys.platform == "win32":
     import psutil
+    import winreg
+
+log = logging.getLogger(__name__)
 
 FAMILIES = ("ipv4", "ipv6")
+_NET_CLASS = r"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}"
+_TCPIP_IFACES = {"ipv4": r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces",
+                 "ipv6": r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces"}
 
 
 def _ip(token: str):
@@ -34,8 +42,12 @@ def parse_show_dns(output: str) -> dict[str, list[str]]:
     return result
 
 
-def build_set_dns_argv(iface: str, servers: list[str], family: str) -> list[list[str]]:
+def build_set_dns_argv(iface: str, servers: list[str], family: str,
+                       was_dhcp: bool = False) -> list[list[str]]:
     """argv netsh đặt DNS tĩnh cho một họ địa chỉ (ipv4|ipv6).
+
+    `was_dhcp`: trước khi OGK chiếm DNS, card lấy DNS họ này từ DHCP. Khi đó khôi phục
+    (`servers` không có loopback) trả về DHCP thay vì đóng cứng IP cũ.
 
     Họ không có máy chủ nào trong `servers`:
     - `servers` chỉ gồm loopback (OGK chiếm DNS) → tĩnh, không máy chủ: không để DNS
@@ -46,6 +58,8 @@ def build_set_dns_argv(iface: str, servers: list[str], family: str) -> list[list
     mine = [s for s in servers if (ip := _ip(s)) and ip.version == version]
     base = ["netsh", "interface", family]
     name = f"name={iface}"
+    if was_dhcp and ips and not any(ip.is_loopback for ip in ips):
+        return [base + ["set", "dnsservers", name, "source=dhcp"]]
     if not mine:
         if ips and all(ip.is_loopback for ip in ips):
             return [base + ["set", "dnsservers", name, "source=static", "address=none", "validate=no"]]
@@ -85,10 +99,54 @@ def get_dns() -> dict[str, list[str]]:
     return result
 
 
-def set_dns(iface: str, servers: list[str]) -> None:
+def set_dns(iface: str, servers: list[str], dhcp_families=()) -> None:
     for family in FAMILIES:
-        for argv in build_set_dns_argv(iface, servers, family):
-            run(argv)
+        try:
+            for argv in build_set_dns_argv(iface, servers, family, family in dhcp_families):
+                run(argv)
+        except subprocess.CalledProcessError:
+            if family == "ipv4":
+                raise
+            # Card tắt IPv6 → netsh ipv6 báo lỗi; không được làm hỏng việc đặt DNS IPv4.
+            log.warning("netsh ipv6 dnsservers failed for %s", iface, exc_info=True)
+
+
+def dhcp_sources(ifaces, guid_of: dict[str, str], nameserver) -> dict[str, list[str]]:
+    """{họ: [card lấy DNS từ DHCP]}. Giá trị registry NameServer rỗng = DHCP (không phụ thuộc ngôn ngữ)."""
+    out: dict[str, list[str]] = {f: [] for f in FAMILIES}
+    for name in ifaces:
+        guid = guid_of.get(name)
+        if guid is None:
+            continue
+        for family in FAMILIES:
+            if not nameserver(family, guid).strip():
+                out[family].append(name)
+    return out
+
+
+def _iface_guids() -> dict[str, str]:
+    out = {}
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _NET_CLASS) as k:
+        for i in range(winreg.QueryInfoKey(k)[0]):
+            guid = winreg.EnumKey(k, i)
+            try:
+                with winreg.OpenKey(k, guid + r"\Connection") as c:
+                    out[winreg.QueryValueEx(c, "Name")[0]] = guid
+            except OSError:
+                continue
+    return out
+
+
+def _nameserver(family: str, guid: str) -> str:
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _TCPIP_IFACES[family] + "\\" + guid) as k:
+            return winreg.QueryValueEx(k, "NameServer")[0] or ""
+    except OSError:
+        return ""
+
+
+def read_dhcp_sources(ifaces) -> dict[str, list[str]]:
+    return dhcp_sources(ifaces, _iface_guids(), _nameserver)
 
 
 def flush_dns_cache() -> None:

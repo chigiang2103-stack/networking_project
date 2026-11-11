@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 
 SM_CLEANBOOT = 67
 DISCONNECT_PENDING_SEC = 10
+UPSTREAMS_FILE = "upstreams.json"
+DHCP_FILE = "dns_dhcp_sources.json"
 
 
 def _is_loopback(server: str) -> bool:
@@ -74,16 +76,32 @@ class RealWinAdapter:
             for s in servers:
                 if not _is_loopback(s) and s not in self._seen_upstreams:
                     self._seen_upstreams.append(s)
+        if self._load(DHCP_FILE) is None:
+            # Lần đầu (trước khi chiếm DNS): ghi lại card nào lấy DNS từ DHCP để khôi phục đúng nguồn.
+            try:
+                self._save(DHCP_FILE, netcfg.read_dhcp_sources(list(result)))
+            except OSError:
+                log.warning("cannot read DHCP/static DNS source from registry", exc_info=True)
         return result
 
     def set_dns(self, iface: str, servers: list[str]) -> None:
-        netcfg.set_dns(iface, servers)
+        dhcp = self._load(DHCP_FILE) or {}
+        netcfg.set_dns(iface, servers, [f for f, names in dhcp.items() if iface in names])
+
+    # Trạng thái của một lần chiếm DNS, giữ qua các lần service khởi động lại; xóa khi remove_firewall.
+    def _load(self, name: str):
+        try:
+            with open(os.path.join(self.data_dir(), name), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def _save(self, name: str, value) -> None:
+        with open(os.path.join(self.data_dir(), name), "w", encoding="utf-8") as f:
+            json.dump(value, f)
 
     def flush_dns_cache(self) -> None:
         netcfg.flush_dns_cache()
-
-    def _upstreams_path(self) -> str:
-        return os.path.join(self.data_dir(), "upstreams.json")
 
     def _upstreams(self) -> list[str]:
         """Máy chủ DNS gốc (trước khi bị đặt thành 127.0.0.1) được miễn khỏi luật chặn cổng 53.
@@ -91,14 +109,11 @@ class RealWinAdapter:
         Lưu ra file ở lần đầu: sau khi service khởi động lại, card đã là 127.0.0.1 nên
         get_dns() không còn thấy DNS gốc; file cũng giúp DNS do admin đổi giữa chừng
         (ví dụ 8.8.8.8) không được miễn chặn."""
-        try:
-            with open(self._upstreams_path(), encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            pass
+        saved = self._load(UPSTREAMS_FILE)
+        if saved is not None:
+            return saved
         if self._seen_upstreams:
-            with open(self._upstreams_path(), "w", encoding="utf-8") as f:
-                json.dump(self._seen_upstreams, f)
+            self._save(UPSTREAMS_FILE, self._seen_upstreams)
         return list(self._seen_upstreams)
 
     def ensure_firewall(self, service_exe: str) -> None:
@@ -110,10 +125,12 @@ class RealWinAdapter:
 
     def remove_firewall(self) -> None:
         firewall.remove_firewall()
-        try:
-            os.remove(self._upstreams_path())
-        except FileNotFoundError:
-            pass
+        # Netguard.restore gọi set_dns (cần DHCP_FILE) trước remove_firewall: đây là cuối phiên chiếm DNS.
+        for name in (UPSTREAMS_FILE, DHCP_FILE):
+            try:
+                os.remove(os.path.join(self.data_dir(), name))
+            except FileNotFoundError:
+                pass
 
     def apply_browser_policy(self) -> None:
         browser_policy.apply_browser_policy()

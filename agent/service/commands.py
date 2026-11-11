@@ -5,11 +5,13 @@ class CommandHandler:
     def __init__(self, store: Store, screentime, events):
         self._store, self._st, self._events = store, screentime, events
         self.force_locked = store.get_secret("force_lock") == "1"
+        self.pending_acks: list[int] = []  # executed but not yet acknowledged to the server
 
     def handle(self, cmd: dict) -> bool:
         """Run a server command once; returns False for a repeated cmd_id or unknown type."""
         cid = cmd["cmd_id"]
         if self._store.cmd_seen(cid):
+            self.pending_acks.append(cid) if cid not in self.pending_acks else None
             return False
         t = cmd.get("type")
         if t == "lock_now":
@@ -28,4 +30,9 @@ class CommandHandler:
         else:
             return False
         self._store.mark_cmd(cid)
+        self.pending_acks.append(cid)
         return True
+
+    def acked(self, cmd_id: int) -> None:
+        if cmd_id in self.pending_acks:
+            self.pending_acks.remove(cmd_id)

@@ -42,6 +42,7 @@ class WsClient:
         if "cmd_id" in msg:
             self.cmds.handle(msg)
             await ws.send(json.dumps({"ack": msg["cmd_id"]}))  # ack repeats too, so the server stops resending
+            self.cmds.acked(msg["cmd_id"])
         elif msg.get("type") == "policy_changed":
             await self.on_policy_changed()
 

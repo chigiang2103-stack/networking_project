@@ -250,3 +250,17 @@ def test_enroll_stores_secrets_and_policy(adapter, tmp_path, monkeypatch):
     assert s.get_secret("device_id") == "5" and s.get_secret("refresh_token") == "r"
     assert s.load_policy()[0] == 1
     assert seen["body"]["fp_hash"] == hashlib.sha256(b"guid-1234ogk-fp-v1").hexdigest()
+
+
+def test_heartbeat_command_acked_in_next_heartbeat_and_not_rerun(syncenv):
+    srv, loop, pm, store, *_ = syncenv
+    srv.commands = [{"cmd_id": 11, "type": "add_minutes", "minutes": 5}]
+    asyncio.run(loop.run_once())
+    assert "acks" not in srv.hb[0]
+    asyncio.run(loop.run_once())  # same id delivered again
+    assert srv.hb[1]["acks"] == [11] and loop.st.bonus_sec == 300
+    srv.commands = []
+    asyncio.run(loop.run_once())
+    assert "acks" not in srv.hb[2] or srv.hb[2]["acks"] == [11]
+    asyncio.run(loop.run_once())
+    assert "acks" not in srv.hb[-1]

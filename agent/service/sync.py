@@ -89,7 +89,12 @@ class SyncLoop:
                   "used_today_sec": self.st.used_today_sec, "state": self.state_fn(),
                   "wall_time": wall.isoformat(timespec="seconds") + "Z",
                   "queue_len": self.store.queue_len()}
+            acks = list(self.cmds.pending_acks[:100])
+            if acks:
+                hb["acks"] = acks
             resp = await self.api.heartbeat(hb)
+            for a in acks:
+                self.cmds.acked(a)
             self.online = True
             self.clock.sync(parse_utc(resp["server_time"]))
             self.store.save_sync(resp["server_time"], self._mono(), resp["server_time"])

@@ -1,0 +1,67 @@
+"use client"
+
+import Link from "next/link"
+import { useParams, usePathname } from "next/navigation"
+import { ArrowLeft } from "lucide-react"
+import { ChildContext } from "@/components/child-context"
+import { Gate } from "@/components/states"
+import { useLoad } from "@/hooks/use-load"
+import { api } from "@/lib/api"
+import type { Child } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+const TABS = [
+  ["", "Tổng quan"],
+  ["/schedule", "Giờ dùng máy"],
+  ["/rules", "Quy tắc"],
+  ["/requests", "Yêu cầu"],
+  ["/reports", "Báo cáo"],
+  ["/audit", "Nhật ký"],
+] as const
+
+export default function ChildLayout({ children }: { children: React.ReactNode }) {
+  const { id } = useParams<{ id: string }>()
+  const pathname = usePathname()
+  const child = useLoad(() => api<Child>(`/api/children/${id}`), [id])
+  const base = `/children/${id}`
+
+  return (
+    <Gate state={child}>
+      {(c) => (
+        <ChildContext.Provider value={c}>
+          <div className="flex flex-col gap-5">
+            <div>
+              <Link href="/" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+                <ArrowLeft className="size-4" aria-hidden /> Tất cả các con
+              </Link>
+              <h1 className="text-2xl font-semibold">{c.nickname}</h1>
+            </div>
+            <nav aria-label="Mục của trẻ" className="-mx-4 overflow-x-auto px-4">
+              <ul className="flex w-max gap-1 border-b">
+                {TABS.map(([suffix, label]) => {
+                  const href = base + suffix
+                  const active = pathname === href
+                  return (
+                    <li key={suffix}>
+                      <Link
+                        href={href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-11 items-center border-b-2 px-3 text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                          active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {label}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </nav>
+            {children}
+          </div>
+        </ChildContext.Provider>
+      )}
+    </Gate>
+  )
+}

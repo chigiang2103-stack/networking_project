@@ -24,9 +24,7 @@ def login(body: LoginIn, request: Request, response: Response, db: DbSession = D
     parent = accounts.authenticate(db, body.email, body.password, now)
     ip = request.client.host if request.client else ""
     raw, csrf = create_session(db, parent.id, ip, now)
-    origin = request.app.state.settings.origin
-    secure = origin.startswith("https://")
-    response.set_cookie(SESSION_COOKIE, raw, httponly=True, secure=secure, samesite="lax",
+    response.set_cookie(SESSION_COOKIE, raw, httponly=True, secure=True, samesite="lax",
                         max_age=43200)
     return {"csrf_token": csrf}
 

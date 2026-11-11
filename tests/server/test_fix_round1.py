@@ -106,16 +106,41 @@ def test_enroll_refresh_reuse_and_child_delete_audits_have_ip(client, parent_cli
 
 
 # 6
-def test_enroll_code_marking_is_conditional_update(db, settings, parent_client, device):
+def test_enroll_code_marking_is_conditional_update(app, db, settings, parent_client, device):
+    from sqlalchemy import text
     from app.services import enrollment
     child = db.get(m.Child, device["child_id"])
     code = enrollment.create_code(db, child, parent_client.parent_id, utcnow())
-    # simulate a concurrent winner: used_at set behind this session's back
-    row = db.get(m.EnrollCode, enrollment.tokens.sha256_hex(enrollment._norm(code)))
-    db.expire(row)
-    db.execute(m.EnrollCode.__table__.update().values(used_at=utcnow()))
+    h = enrollment.tokens.sha256_hex(enrollment._norm(code))
+    row = db.get(m.EnrollCode, h)  # strong ref: the identity map is weak
+    assert row.used_at is None
+    # a concurrent winner marks the code used behind the ORM's back
+    with app.state.SessionLocal() as other:
+        other.execute(text("UPDATE enroll_code SET used_at = :t WHERE code_hash = :h"),
+                      {"t": utcnow(), "h": h})
+        other.commit()
+    assert row.used_at is None  # still stale in memory
+    before = db.query(m.Device).count()
     with pytest.raises(ValueError):
         enrollment.enroll(db, code, "c" * 64, "PC", settings, utcnow())
+    assert db.query(m.Device).count() == before
+
+
+# round 2 / A
+def test_session_cookie_secure_even_on_http_origin(settings):
+    import dataclasses
+    from fastapi.testclient import TestClient
+    from app import models  # noqa: F401
+    from app.db import Base
+    from app.main import create_app
+    from app.services import accounts
+    app = create_app(dataclasses.replace(settings, origin="http://localhost:3000"))
+    Base.metadata.create_all(app.state.SessionLocal.kw["bind"])
+    with app.state.SessionLocal() as s:
+        accounts.create_parent(s, "ph@ogk.lab", "mat-khau-demo-1")
+    r = TestClient(app, base_url="https://testserver").post(
+        "/api/auth/login", json={"email": "ph@ogk.lab", "password": "mat-khau-demo-1"})
+    assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
 
 
 # 7

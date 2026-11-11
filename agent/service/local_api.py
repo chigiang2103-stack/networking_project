@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import math
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -19,6 +20,8 @@ class LocalApi:
         api = self
 
         class H(BaseHTTPRequestHandler):
+            timeout = 10  # a stalled client must not pin a handler thread forever
+
             def log_message(self, *a):
                 pass
 
@@ -39,8 +42,8 @@ class LocalApi:
 
             def _body(self) -> dict:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > 65536:
-                    raise ValueError("body too large")
+                if n < 0 or n > 65536:
+                    raise ValueError("bad content length")
                 obj = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(obj, dict):
                     raise ValueError("object expected")
@@ -76,14 +79,22 @@ class LocalApi:
                 try:
                     body = self._body()
                     if path == "/idle":
-                        api.idle.report(float(body["idle_sec"]))
+                        v = float(body["idle_sec"])
+                        if not math.isfinite(v) or v < 0:
+                            raise ValueError("idle_sec")
+                        api.idle.report(v)
                         self._send(204)
                     elif path == "/request":
                         t, subj = body["type"], str(body["subject"])
                         if t not in ("more_time", "wrong_block") or not 0 < len(subj) <= 253 \
                                 or "/" in subj or ":" in subj:
                             raise ValueError("bad request")
-                        queued = self._run(api.submit_request(t, subj, body.get("minutes")))
+                        minutes = body.get("minutes")
+                        if t == "more_time" and (type(minutes) is not int or not 5 <= minutes <= 120):
+                            return self._send(400, {"error": "Số phút phải từ 5 đến 120."})
+                        if t == "wrong_block":
+                            minutes = None
+                        queued = self._run(api.submit_request(t, subj, minutes))
                         self._send(200, {"ok": True, "queued": queued})
                     elif path == "/uninstall":
                         self._send(200, self._run(api.uninstall(str(body["parent_password"]))))

@@ -63,3 +63,48 @@ def test_ws_commands_ack_policy_changed_and_reconnect_after_4401(store, events):
     cmds = asyncio.run(go())
     assert got["msgs"][0] == {"token": "tok1"} and got["msgs"][1] == {"token": "tok2"}
     assert got["acks"] == [{"ack": 9}] and got["policy"] >= 1 and cmds.force_locked
+
+
+def test_backoff_resets_only_after_stable_session(store, events):
+    from service.ws_client import WsClient as W
+    sleeps, clock = [], {"t": 0.0}
+
+    class Conn:
+        def __init__(self, life):
+            self.life = life
+
+        async def __aenter__(self):
+            clock["t"] += self.life
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def send(self, m):
+            pass
+
+        close_code = 1000
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise StopAsyncIteration
+
+    lives = iter([1, 1, 1, 40, 1])
+
+    async def sleep(d):
+        sleeps.append(round(d, 2))
+        if len(sleeps) >= 5:
+            raise asyncio.CancelledError
+
+    async def go():
+        c = W(AgentConfig("http://127.0.0.1:1", "00", "", "", ""), FakeApi(), None, None,
+              connect=lambda url, **k: Conn(next(lives)), sleep=sleep, rng=lambda: 0.5,
+              monotonic=lambda: clock["t"])
+        try:
+            await c.run()
+        except asyncio.CancelledError:
+            pass
+    asyncio.run(asyncio.wait_for(go(), 10))
+    assert sleeps == [1.0, 2.0, 4.0, 1.0, 2.0]

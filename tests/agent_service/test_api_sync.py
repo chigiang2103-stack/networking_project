@@ -264,3 +264,70 @@ def test_heartbeat_command_acked_in_next_heartbeat_and_not_rerun(syncenv):
     assert "acks" not in srv.hb[2] or srv.hb[2]["acks"] == [11]
     asyncio.run(loop.run_once())
     assert "acks" not in srv.hb[-1]
+
+
+def test_rejected_event_batch_dropped_not_stuck(syncenv, events):
+    srv, loop, pm, store, *_ = syncenv
+    events.record("app_start", "a.exe")
+    srv.events_status = 422
+    asyncio.run(loop.run_once())
+    assert store.queue_len() == 0  # poisoned batch removed instead of retried forever
+
+
+def test_bad_queued_request_does_not_block_events(syncenv, events):
+    srv, loop, pm, store, *_ = syncenv
+    store.add_request({"type": "more_time", "subject": "x", "minutes": 1})
+    events.record("app_start", "a.exe")
+    orig = srv.__call__
+
+    def fake(r):
+        if r.url.path == "/api/device/requests":
+            return httpx.Response(422)
+        return orig(r)
+    loop.api._client = mkclient(fake)
+    asyncio.run(loop.run_once())
+    assert store.list_requests() == [] and store.queue_len() == 0
+
+
+def test_server_error_on_requests_still_sends_events(syncenv, events):
+    srv, loop, pm, store, *_ = syncenv
+    store.add_request({"type": "more_time", "subject": "x", "minutes": 10})
+    events.record("app_start", "a.exe")
+    orig = srv.__call__
+    loop.api._client = mkclient(lambda r: httpx.Response(500) if r.url.path.endswith("requests") else orig(r))
+    asyncio.run(loop.run_once())
+    assert len(store.list_requests()) == 1 and store.queue_len() == 0 and not loop.online
+
+
+def test_commands_run_even_if_policy_download_fails(syncenv):
+    srv, loop, pm, store, *_ = syncenv
+    srv.latest = 9
+    srv.policy = None  # server handler will raise on GET policy
+    srv.commands = [{"cmd_id": 21, "type": "lock_now"}]
+    asyncio.run(loop.run_once())
+    assert loop.cmds.force_locked
+
+
+def test_unknown_command_type_acked_not_resent(syncenv):
+    srv, loop, *_ = syncenv
+    srv.commands = [{"cmd_id": 31, "type": "reboot"}]
+    asyncio.run(loop.run_once())
+    asyncio.run(loop.run_once())
+    assert srv.hb[1]["acks"] == [31]
+
+
+def test_refresh_network_error_not_retried_and_not_revoked(store):
+    calls = []
+
+    def h(r):
+        calls.append(r.url.path)
+        raise httpx.ConnectError("lost")
+
+    async def go():
+        store.set_secret("refresh_token", "r1")
+        api = ApiClient(CFG, store, mkclient(h))
+        with pytest.raises(httpx.ConnectError):
+            await api.refresh()
+        assert not api.revoked and store.get_secret("refresh_token") == "r1"
+    asyncio.run(go())
+    assert calls == ["/api/device/token/refresh"]

@@ -86,3 +86,12 @@ def test_request_kidlink_uninstall(api):
     assert call(api, "GET", "/kid-link")[1] == {"url": "https://ogk.test/kid?t=x"}
     assert call(api, "POST", "/uninstall", {"parent_password": "bad"})[1]["ok"] is False
     assert call(api, "POST", "/uninstall", {"parent_password": "good"})[1]["ok"] is True
+
+
+def test_request_minutes_validated_and_idle_must_be_sane(api):
+    assert call(api, "POST", "/request", {"type": "more_time", "subject": "more_time", "minutes": 1})[0] == 400
+    assert call(api, "POST", "/request", {"type": "more_time", "subject": "more_time", "minutes": 500})[0] == 400
+    assert call(api, "POST", "/request", {"type": "more_time", "subject": "more_time"})[0] == 400
+    assert call(api, "POST", "/request", {"type": "wrong_block", "subject": "a.example"})[1]["ok"]
+    assert call(api, "POST", "/idle", {"idle_sec": -1})[0] == 400
+    assert call(api, "POST", "/idle", {"idle_sec": "nan"})[0] == 400

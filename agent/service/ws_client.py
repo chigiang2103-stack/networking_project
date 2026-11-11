@@ -3,19 +3,21 @@ import asyncio
 import json
 import logging
 import random
+import time
 
 import websockets
 
 log = logging.getLogger("ogk.ws")
+STABLE_SEC = 30
 
 
 class WsClient:
     def __init__(self, config, api, commands, on_policy_changed, connect=websockets.connect,
-                 sleep=asyncio.sleep, rng=random.random):
+                 sleep=asyncio.sleep, rng=random.random, monotonic=time.monotonic):
         u = config.server_url.rstrip("/")
         self.url = ("wss://" + u[8:] if u.startswith("https://") else "ws://" + u[7:]) + "/ws/device"
         self.api, self.cmds, self.on_policy_changed = api, commands, on_policy_changed
-        self._connect, self._sleep, self._rng = connect, sleep, rng
+        self._connect, self._sleep, self._rng, self._mono = connect, sleep, rng, monotonic
         self.connected = False
 
     async def _session(self) -> int | None:
@@ -53,11 +55,12 @@ class WsClient:
                 if self.api.revoked:
                     await self._sleep(30)
                     continue
+                t0 = self._mono()
                 code = await self._session()
                 if code == 4401:
                     self.api.access = None  # next session refreshes first
-                else:
-                    backoff = 1.0
+                if self._mono() - t0 >= STABLE_SEC:
+                    backoff = 1.0  # only a connection that lived a while counts as healthy
             except asyncio.CancelledError:
                 raise
             except Exception as e:

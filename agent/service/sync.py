@@ -47,12 +47,22 @@ class SyncLoop:
             batch = self.store.pending_events(BATCH)
             if not batch:
                 return
-            await self.api.post_events(batch)  # raises on non-2xx -> rows stay unsent
+            try:
+                await self.api.post_events(batch)  # other errors -> rows stay unsent, retried next round
+            except ApiError as e:
+                if e.status not in (400, 422):
+                    raise
+                log.warning("server rejected an event batch (%s); dropping it", e.status)
             self.store.mark_sent([e["idem_key"] for e in batch])
 
     async def _push_requests(self) -> None:
         for rid, r in self.store.list_requests():
-            await self.api.post_request(r["type"], r["subject"], r.get("minutes"))
+            try:
+                await self.api.post_request(r["type"], r["subject"], r.get("minutes"))
+            except ApiError as e:
+                if e.status not in (400, 422, 429):
+                    raise
+                log.warning("server rejected a queued request (%s); dropping it", e.status)
             self.store.delete_request(rid)
 
     async def submit_request(self, type: str, subject: str, minutes: int | None) -> bool:
@@ -80,7 +90,8 @@ class SyncLoop:
             if not self._revoked_noticed:
                 self._revoked_noticed = True
                 self.notices.push("info", "Máy này đã được gỡ khỏi tài khoản",
-                                  "Máy không còn kết nối với Bố/Mẹ nên đang dùng luật đã lưu trên máy.")
+                                  "Máy không còn kết nối với Bố/Mẹ nên đang dùng luật đã lưu trên máy. "
+                                  "Nhờ Bố/Mẹ ghép đôi lại máy này nhé.")
             return
         try:
             now = self.clock.now()
@@ -101,18 +112,33 @@ class SyncLoop:
             if self.clock.is_tampered() and self._mono() - self._last_tamper >= TAMPER_GAP_SEC:
                 self._last_tamper = self._mono()
                 self.audit.add("clock_tamper", {"skew_sec": round(self.clock.skew_sec())})
-            if resp.get("latest_version", 0) > self.pm.version:
-                await self.sync_policy()
-            for c in resp.get("commands", []):
+            for c in resp.get("commands", []):  # before anything that can fail: lock_now must not wait
                 self.cmds.handle(c)
             self._handle_replies(resp.get("replies", []))
-            await self._flush_audit()
-            await self._push_requests()
-            await self._push_events()
+            errors = 0
+            steps = [self._maybe_policy(resp.get("latest_version", 0)), self._flush_audit,
+                     self._push_events, self._push_requests]  # independent: one failure blocks no other
+            for step in steps:
+                try:
+                    await step() if callable(step) else await step
+                except Exception as e:
+                    errors += 1
+                    self._log_failure(e)
+            self.online = errors == 0
         except Exception as e:
-            if not isinstance(e, (ApiError, OSError)) and "httpx" not in type(e).__module__:
-                log.exception("sync round failed")
+            self._log_failure(e)
             self.online = False
+
+    @staticmethod
+    def _log_failure(e: Exception) -> None:
+        if not isinstance(e, (ApiError, OSError)) and "httpx" not in type(e).__module__:
+            log.exception("sync step failed")
+
+    def _maybe_policy(self, latest: int):
+        async def step():
+            if latest > self.pm.version:
+                await self.sync_policy()
+        return step
 
     async def run(self) -> None:
         while True:

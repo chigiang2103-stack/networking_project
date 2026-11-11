@@ -1,4 +1,8 @@
+import logging
+
 from .store import Store
+
+log = logging.getLogger("ogk.commands")
 
 
 class CommandHandler:
@@ -28,6 +32,9 @@ class CommandHandler:
             self._store.wipe_local()
             self._st.__init__({})
         else:
+            log.warning("unknown command type %r (id %s); acknowledging so it is not resent", t, cid)
+            self._store.mark_cmd(cid)
+            self.pending_acks.append(cid)
             return False
         self._store.mark_cmd(cid)
         self.pending_acks.append(cid)

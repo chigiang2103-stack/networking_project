@@ -1,6 +1,7 @@
 """HTTPS client to the OGK server: lab-CA-only trust + SPKI pin + token refresh."""
 import asyncio
 import hashlib
+import logging
 import ssl
 from datetime import datetime
 
@@ -10,6 +11,9 @@ from cryptography.hazmat.primitives import serialization
 
 from .config import AgentConfig
 from .store import Store
+
+
+log = logging.getLogger("ogk.api")
 
 
 class PinMismatch(Exception):
@@ -113,7 +117,13 @@ class ApiClient:
             if not rt:
                 self.revoked = True
                 return False
-            r = await self._send("POST", "/api/device/token/refresh", {"refresh_token": rt}, auth=False)
+            try:
+                r = await self._send("POST", "/api/device/token/refresh", {"refresh_token": rt}, auth=False)
+            except httpx.TransportError:
+                # not retried: if the server rotated but the reply was lost, a second try would be a
+                # "reuse" and get the device revoked. Known limit: such a lost reply still strands the old token.
+                log.warning("refresh request failed on the network; will try again next round")
+                raise
             if r.status_code == 200:
                 d = r.json()
                 self.access = d["access_token"]

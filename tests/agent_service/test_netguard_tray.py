@@ -79,3 +79,28 @@ def test_tray_started_when_missing_only(adapter, audit, fc):
     ts.tick()
     ts.tick()
     assert len([c for c in adapter.calls if c[0] == "start_tray"]) == 1 and not ts.paused
+
+
+def test_restore_is_best_effort_per_card(adapter, store, audit):
+    adapter.dns = {"A": ["192.0.2.1"], "B": ["192.0.2.2"]}
+    ng = Netguard(adapter, store, audit.add)
+    ng.apply()
+    real = adapter.set_dns
+
+    def flaky(iface, servers):
+        if iface == "A":
+            raise OSError("boom")
+        real(iface, servers)
+    adapter.set_dns = flaky
+    ng.restore()
+    assert adapter.dns["B"] == ["192.0.2.2"] and not adapter.firewall
+
+
+def test_later_dns_not_added_to_upstreams(adapter, store, audit):
+    ng = Netguard(adapter, store, audit.add)
+    ng.apply()
+    adapter.dns["New"] = ["8.8.8.8"]
+    ng.check()
+    assert ng.upstreams == ["192.0.2.53"] and adapter.dns["New"] == ["127.0.0.1"]
+    ng.restore()
+    assert adapter.dns["New"] == ["8.8.8.8"]

@@ -126,26 +126,38 @@ class AgentRuntime:
                 state.update(enforcer=enf, pm=pm, sync=sync)
                 netguard = Netguard(a, store, outbox.add)
                 try:
-                    netguard.apply()
+                    # proxy first: DNS is only redirected once something is listening
                     dns = DnsProxy(pm, load_categories(os.path.join(cfg.assets_dir, "categories.csv")),
-                                   events, notices, netguard.upstreams, port=cfg.dns_port, clock=clock)
+                                   events, notices, netguard.upstreams, port=cfg.dns_port, clock=clock,
+                                   paused=lambda: tray.paused)
                     await dns.start()
+                    netguard.apply()
                     tasks.append(asyncio.create_task(netguard.watchdog(self.wd_interval)))
                 except (NetguardError, OSError) as e:
                     log.error("DNS control not started: %s", e)
                     notices.push("info", "Chưa bật được lọc tên miền", "Máy chưa bật được bộ lọc trang web.")
+                    if dns:
+                        await self._safe(dns.stop())
+                    dns = netguard = None
                 tasks += [asyncio.create_task(enf.run(self.enf_interval)),
                           asyncio.create_task(sync.run()), asyncio.create_task(ws.run())]
             await self._stop.wait()
         finally:
             for t in tasks:
                 t.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            local.stop()
-            if dns:
-                await dns.stop()
+            await self._safe(asyncio.gather(*tasks, return_exceptions=True))
             if netguard:
-                netguard.restore()
+                await self._safe(asyncio.to_thread(netguard.restore))  # DNS back first: it matters most
+            await self._safe(asyncio.to_thread(local.stop))
+            if dns:
+                await self._safe(dns.stop())
             if api:
-                await api.aclose()
-            store.close()
+                await self._safe(api.aclose())
+            await self._safe(asyncio.to_thread(store.close))
+
+    @staticmethod
+    async def _safe(aw) -> None:
+        try:
+            await aw
+        except Exception:
+            log.exception("cleanup step failed")

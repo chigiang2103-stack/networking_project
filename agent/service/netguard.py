@@ -34,13 +34,14 @@ class Netguard:
             self.audit("safe_mode_boot", {})
             self.store.set_secret("last_boot_mode", "0")
 
-    def _remember(self, current: dict[str, list[str]]) -> None:
+    def _remember(self, current: dict[str, list[str]], learn_upstreams: bool = False) -> None:
         for iface, servers in current.items():
             if iface not in self.original and servers != LOOPBACK:
                 self.original[iface] = list(servers)
-            for s in self.original.get(iface, []):
-                if not _loopback(s) and s not in self.upstreams:
-                    self.upstreams.append(s)
+            if learn_upstreams:  # only what existed at start-up, never DNS someone set later
+                for s in self.original.get(iface, []):
+                    if not _loopback(s) and s not in self.upstreams:
+                        self.upstreams.append(s)
         self.store.set_secret("original_dns", json.dumps(self.original))
 
     def apply(self) -> None:
@@ -49,7 +50,7 @@ class Netguard:
         if saved:
             self.original = json.loads(saved)
         current = self.a.get_dns()
-        self._remember(current)
+        self._remember(current, learn_upstreams=True)
         if not self.upstreams:
             raise NetguardError("Không tìm thấy máy chủ DNS gốc để chuyển tiếp; không tự chọn DNS bên ngoài.")
         for iface in current:
@@ -80,9 +81,11 @@ class Netguard:
                 log.exception("watchdog failed")
 
     def restore(self) -> None:
-        for iface, servers in self.original.items():
-            self.a.set_dns(iface, servers)
-        self.a.remove_firewall()
-        self.a.remove_browser_policy()
-        self.a.flush_dns_cache()
-        self.store.set_secret("original_dns", "")
+        steps = [lambda i=i, sv=sv: self.a.set_dns(i, sv) for i, sv in self.original.items()]
+        steps += [self.a.remove_firewall, self.a.remove_browser_policy, self.a.flush_dns_cache,
+                  lambda: self.store.set_secret("original_dns", "")]
+        for step in steps:  # best effort: one failing card must not leave the rest unrestored
+            try:
+                step()
+            except Exception:
+                log.exception("restore step failed")

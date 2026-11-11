@@ -87,7 +87,7 @@ def test_blocked_domain_zero_ip_event_and_single_notice(tmp_path, store, clock, 
     scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
     kinds = [n["kind"] for n in notices.drain() if n["kind"] != "fallback"]
     assert kinds == ["blocked_domain"]
-    assert [e["type"] for e in store.pending_events() if e["type"] == "blocked_domain"] == ["blocked_domain"] * 3
+    assert [e["type"] for e in store.pending_events() if e["type"] == "blocked_domain"] == ["blocked_domain"]
 
 
 def test_canary_nxdomain(tmp_path, store, clock, notices, audit, events):
@@ -132,3 +132,61 @@ def test_upstream_down_gives_servfail(tmp_path, store, clock, notices, audit, ev
         r = await ask(proxy.port, "x.example")
         assert r.header.rcode == 2
     scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_paused_forwards_blocked_names_without_events(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        proxy.paused = lambda: True
+        r = await ask(proxy.port, "blocked-sim-01.example")
+        assert str(r.rr[0].rdata) == "203.0.113.9"
+        assert (await ask(proxy.port, "use-application-dns.net")).header.rcode == 3
+        r = await ask(proxy.port, "www.google.com")
+        assert QTYPE[r.rr[0].rtype] == "A"
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+    assert not [e for e in store.pending_events() if e["type"] == "blocked_domain"]
+    assert [n["kind"] for n in notices.drain() if n["kind"] == "blocked_domain"] == []
+
+
+def test_blocked_events_aggregated_per_minute(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        for _ in range(50):
+            await ask(proxy.port, "blocked-sim-01.example")
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+    assert len([e for e in store.pending_events(1000) if e["type"] == "blocked_domain"]) == 1
+
+
+def test_safesearch_non_address_qtype_is_empty_and_failure_is_servfail(tmp_path, store, clock, notices,
+                                                                        audit, events):
+    async def body(proxy, up):
+        r = await ask(proxy.port, "www.google.com", "HTTPS")
+        assert r.header.rcode == 0 and r.rr == [] and up.received == []
+        proxy.upstreams[:] = ["127.0.0.1:9"]
+        r = await ask(proxy.port, "www.bing.com")
+        assert r.header.rcode == 2
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_spoofed_reply_with_wrong_txid_ignored(tmp_path, store, clock, notices, audit, events):
+    class Spoofer(FakeUpstream):
+        def datagram_received(self, data, addr):
+            req = DNSRecord.parse(data)
+            bad = req.reply()
+            bad.header.id = (req.header.id + 1) % 65536
+            bad.add_answer(RR(req.q.qname, QTYPE.A, ttl=300, rdata=A("198.51.100.66")))
+            self.t.sendto(bad.pack(), addr)
+            super().datagram_received(data, addr)
+
+    async def main():
+        loop = asyncio.get_running_loop()
+        up, proto = await loop.create_datagram_endpoint(Spoofer, local_addr=("127.0.0.1", 0))
+        pm = policy_mgr(tmp_path, store, clock, notices, audit, BASE)
+        proxy = DnsProxy(pm, {}, events, notices, [f"127.0.0.1:{up.get_extra_info('sockname')[1]}"], port=0,
+                         clock=clock)
+        await proxy.start()
+        try:
+            r = await ask(proxy.port, "school.example")
+            assert str(r.rr[0].rdata) == "203.0.113.9"
+        finally:
+            await proxy.stop()
+            up.close()
+    asyncio.run(asyncio.wait_for(main(), 10))

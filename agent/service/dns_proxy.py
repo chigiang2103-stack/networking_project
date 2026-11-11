@@ -1,13 +1,14 @@
 """Local DNS proxy (spec 4.1): policy decision, SafeSearch CNAME, upstream forwarding, RAM cache."""
 import asyncio
 import logging
+import os
 import struct
 import time
 
 from dnslib import RCODE, DNSRecord
 
 from ogk_core import dns_packet
-from ogk_core.domain_rules import CATEGORY_LABELS, decide
+from ogk_core.domain_rules import CANARY, CATEGORY_LABELS, Decision, decide
 from ogk_core.events import DomainQueryAggregator, registrable_domain
 
 log = logging.getLogger("ogk.dns")
@@ -24,14 +25,25 @@ def _split(upstream: str) -> tuple[str, int]:
     return upstream, 53
 
 
+def _question(pkt: bytes):
+    q = DNSRecord.parse(pkt).q
+    return str(q.qname).lower(), q.qtype
+
+
 class _Query(asyncio.DatagramProtocol):
     def __init__(self, data: bytes):
         self.data, self.fut = data, asyncio.get_running_loop().create_future()
+        self.txid, self.question = data[:2], _question(data)
 
     def connection_made(self, transport):
         transport.sendto(self.data)
 
     def datagram_received(self, data, addr):
+        try:  # drop anything that is not the answer to exactly this query
+            if data[:2] != self.txid or _question(data) != self.question:
+                return
+        except Exception:
+            return
         if not self.fut.done():
             self.fut.set_result(data)
 
@@ -58,13 +70,16 @@ class _Server(asyncio.DatagramProtocol):
 
 class DnsProxy:
     def __init__(self, policy_manager, categories: dict, events, notices, upstreams: list[str],
-                 host: str = "127.0.0.1", port: int = 53, clock=None, monotonic=time.monotonic):
+                 host: str = "127.0.0.1", port: int = 53, clock=None, monotonic=time.monotonic,
+                 paused=lambda: False):
         self.pm, self.categories, self.events, self.notices = policy_manager, categories, events, notices
         self.upstreams, self.host, self.port, self.clock, self._mono = upstreams, host, port, clock, monotonic
         self._agg = DomainQueryAggregator()
         self._cache: dict[tuple, tuple[bytes, float]] = {}
         self._tasks: set[asyncio.Task] = set()
         self._udp = self._tcp = None
+        self.paused = paused
+        self._blocked_at: dict[str, float] = {}
 
     def _spawn(self, coro) -> None:
         t = asyncio.ensure_future(coro)
@@ -117,15 +132,18 @@ class DnsProxy:
         try:
             policy = self.pm.effective()
             d = decide(qname, policy, self.categories)
+            if self.paused() and (d.action in ("block", "cname") or (d.action == "nxdomain" and qname != CANARY)):
+                d = Decision("forward")  # NT1: tray not visible -> no filtering (exempt/canary stay)
             if d.action == "nxdomain":
                 return dns_packet.build_nxdomain(req)
             if d.action == "block":
                 self._blocked(qname, d, policy)
                 return dns_packet.build_blocked(req)
-            if d.action == "cname" and qtype in ("A", "AAAA"):
-                resp = await self._safesearch(req, d.target, qtype, data)
-                if resp is not None:
-                    return resp
+            if d.action == "cname":
+                if qtype not in ("A", "AAAA"):
+                    return req.reply().pack()  # HTTPS/SVCB etc. must not bypass SafeSearch
+                resp = await self._safesearch(req, d.target, qtype)
+                return resp if resp is not None else self._servfail(req)  # fail closed
             return await self._forward_cached(data, qname, qtype, aggregate=True)
         except Exception:
             log.exception("dns resolve failed")
@@ -133,7 +151,10 @@ class DnsProxy:
 
     def _blocked(self, qname: str, d, policy: dict) -> None:
         dom = registrable_domain(qname)
-        self.events.record("blocked_domain", dom)
+        now = self._mono()
+        if now - self._blocked_at.get(dom, -1e18) >= NOTICE_GAP_SEC:  # browsers retry many times a second
+            self._blocked_at[dom] = now
+            self.events.record("blocked_domain", dom)
         label = CATEGORY_LABELS.get(d.category, None)
         why = f"Trang này thuộc nhóm {label}." if label else (d.reason or "Trang này bị chặn.")
         self.notices.push(
@@ -142,7 +163,7 @@ class DnsProxy:
             "Nếu em nghĩ bị chặn nhầm, em bấm nút bên dưới nhé.",
             subject=dom, can_appeal=True, key=f"dns:{dom}", min_interval=NOTICE_GAP_SEC)
 
-    async def _safesearch(self, req: DNSRecord, target: str, qtype: str, data: bytes) -> bytes | None:
+    async def _safesearch(self, req: DNSRecord, target: str, qtype: str) -> bytes | None:
         q = DNSRecord.question(target, qtype)
         resp = await self._forward_cached(q.pack(), target, qtype, aggregate=False)
         addrs = dns_packet.extract_addresses(resp) if resp else []
@@ -183,10 +204,11 @@ class DnsProxy:
         for up in list(self.upstreams):
             host, port = _split(up)
             transport = None
+            wire = os.urandom(2) + data[2:]  # fresh transaction id per upstream query
             try:
                 transport, proto = await loop.create_datagram_endpoint(
-                    lambda: _Query(data), remote_addr=(host, port))
-                return await asyncio.wait_for(proto.fut, UPSTREAM_TIMEOUT)
+                    lambda: _Query(wire), remote_addr=(host, port))
+                return data[:2] + (await asyncio.wait_for(proto.fut, UPSTREAM_TIMEOUT))[2:]
             except (asyncio.TimeoutError, OSError):
                 continue
             finally:

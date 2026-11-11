@@ -45,7 +45,7 @@ def test_unenrolled_runs_local_api_only(adapter, tmp_path):
     assert any(c[0] == "start_tray" for c in adapter.calls)
 
 
-def test_enrolled_applies_dns_and_restores_on_stop(adapter, tmp_path):
+def _enrolled(adapter, tmp_path):
     ca = tmp_path / "ca.pem"
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -61,6 +61,10 @@ def test_enrolled_applies_dns_and_restores_on_stop(adapter, tmp_path):
     s = Store(adapter)
     s.set_secret("device_id", "1")
     s.close()
+
+
+def test_enrolled_applies_dns_and_restores_on_stop(adapter, tmp_path):
+    _enrolled(adapter, tmp_path)
     rt = AgentRuntime(adapter, cfg(adapter, tmp_path), sync_interval=0.05, tray_interval=0.05)
     seen = {}
 
@@ -69,3 +73,18 @@ def test_enrolled_applies_dns_and_restores_on_stop(adapter, tmp_path):
     drive(rt, check)
     assert seen["dns"] == {"Wi-Fi": ["127.0.0.1"]}
     assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]} and not adapter.firewall
+
+
+def test_busy_dns_port_leaves_dns_untouched(adapter, tmp_path):
+    import dataclasses
+    import socket
+    _enrolled(adapter, tmp_path)
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    blocker.bind(("127.0.0.1", 0))
+    c = dataclasses.replace(cfg(adapter, tmp_path), dns_port=blocker.getsockname()[1])
+    rt = AgentRuntime(adapter, c, sync_interval=0.05, tray_interval=0.05)
+    seen = {}
+    drive(rt, lambda: seen.update(dns=dict(adapter.dns)))
+    blocker.close()
+    assert seen["dns"] == {"Wi-Fi": ["192.0.2.53"]}
+    assert not [c for c in adapter.calls if c[0] == "set_dns"]

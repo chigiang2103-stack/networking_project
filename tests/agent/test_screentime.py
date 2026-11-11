@@ -1,0 +1,95 @@
+from datetime import date
+
+from ogk_core.screentime import ScreenTime
+
+D = date(2026, 11, 11)
+
+
+def run(st, n, *, day=D, unlocked=True, idle=0, groups=frozenset(), quota=None, weekend=False, step=1):
+    quota = quota or {"weekday_min": 3, "weekend_min": 5, "groups": {}}
+    r = None
+    for _ in range(n):
+        r = st.tick(step, day=day, unlocked=unlocked, idle_sec=idle, groups_running=set(groups),
+                    quota=quota, is_weekend=weekend)
+    return r
+
+
+def test_locks_after_quota_plus_60s_grace():
+    st = ScreenTime()
+    assert run(st, 179).state == "ok"
+    assert run(st, 1).state == "grace"
+    assert run(st, 59).state == "grace"
+    assert run(st, 1).state == "locked"
+
+
+def test_idle_5min_or_more_does_not_count():
+    st = ScreenTime()
+    run(st, 10, idle=300)
+    assert st.used_today_sec == 0
+    run(st, 10, idle=299)
+    assert st.used_today_sec == 10
+
+
+def test_locked_session_does_not_count():
+    st = ScreenTime()
+    run(st, 10, unlocked=False)
+    assert st.used_today_sec == 0
+
+
+def test_group_counters_are_independent():
+    st = ScreenTime()
+    q = {"weekday_min": 90, "weekend_min": 90, "groups": {}}
+    run(st, 10, groups={"game"}, quota=q)
+    run(st, 5, groups={"game", "social"}, quota=q)
+    run(st, 3, quota=q)
+    assert st.used_today_sec == 18
+    assert st.group_used == {"game": 15, "social": 5}
+
+
+def test_group_budget_blocks_group_without_locking():
+    st = ScreenTime()
+    q = {"weekday_min": 90, "weekend_min": 90, "groups": {"game": 1, "education": None}}
+    r = run(st, 59, groups={"game", "education"}, quota=q)
+    assert r.blocked_groups == set()
+    r = run(st, 1, groups={"game", "education"}, quota=q)
+    assert r.blocked_groups == {"game"} and r.state == "ok"
+
+
+def test_warnings_10_5_1_exactly_once():
+    st = ScreenTime()
+    q = {"weekday_min": 11, "weekend_min": 11, "groups": {}}
+    seen = []
+    for _ in range(11 * 60):
+        seen += st.tick(1, day=D, unlocked=True, idle_sec=0, groups_running=set(), quota=q,
+                        is_weekend=False).warnings
+    assert seen == [10, 5, 1]
+
+
+def test_add_bonus_extends_and_unlocks():
+    st = ScreenTime()
+    run(st, 250)
+    assert run(st, 1).state == "locked"
+    st.add_bonus(5)
+    r = run(st, 1)
+    assert r.state == "ok" and r.remaining_sec == 5 * 60 - 1
+
+
+def test_weekend_quota_used():
+    st = ScreenTime()
+    assert run(st, 4 * 60, weekend=True).state == "ok"
+
+
+def test_new_vn_day_resets_counters():
+    st = ScreenTime()
+    run(st, 100)
+    st.add_bonus(10)
+    run(st, 1, day=date(2026, 11, 12))
+    assert st.used_today_sec == 1 and st.bonus_sec == 0
+
+
+def test_state_roundtrip_keeps_usage():
+    st = ScreenTime()
+    run(st, 100, groups={"game"})
+    st2 = ScreenTime(st.to_state())
+    assert st2.used_today_sec == 100 and st2.group_used == {"game": 100}
+    assert run(st2, 1).remaining_sec == 79

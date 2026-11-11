@@ -1,5 +1,8 @@
 const LABELS: Record<string, string> = {
   "policy.update": "Sửa chính sách",
+  "device.enroll": "Ghép đôi thiết bị mới",
+  "device.refresh_reuse": "Phát hiện dùng lại mã đăng nhập thiết bị cũ",
+  "child.delete": "Xóa hồ sơ của trẻ",
   "device.revoke": "Gỡ thiết bị",
   "command.lock_now": "Khóa máy ngay",
   "command.unlock": "Mở khóa máy",
@@ -23,8 +26,9 @@ export function actorLabel(actor: string): string {
 }
 
 const short = (v: unknown) => {
+  if (v === null || v === undefined) return "—"
   const s = typeof v === "string" ? v : JSON.stringify(v)
-  return s === undefined ? "—" : s.length > 160 ? s.slice(0, 157) + "…" : s
+  return s.length > 160 ? s.slice(0, 157) + "…" : s
 }
 
 /** Lines "field: old → new" for fields that differ; falls back to whole values. */
@@ -55,6 +59,8 @@ export function kidSentence(a: { action: string; actor: string; old: unknown; ne
     return `${who} đã đổi ${changed.length ? changed.map((k) => names[k]).join(", ") : "luật dùng máy"}`
   }
   const m: Record<string, string> = {
+    "device.enroll": "đã ghép đôi một máy mới",
+    "child.delete": "đã xóa hồ sơ của em",
     "command.lock_now": "đã khóa máy",
     "command.unlock": "đã mở khóa máy",
     "command.add_minutes": "đã cho em thêm giờ",

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Clock, ExternalLink, Lock, LockOpen, Plus, Trash2, Unplug } from "lucide-react"
 import { toast } from "sonner"
 import { useChild } from "@/components/child-context"
@@ -17,6 +17,7 @@ import { useLoad } from "@/hooks/use-load"
 import { api, errText, send } from "@/lib/api"
 import type { Device, Report } from "@/lib/types"
 import { formatSeconds, formatVn } from "@/lib/time"
+import { parseMinutes } from "@/lib/minutes"
 
 type CmdType = "lock_now" | "unlock" | "add_minutes"
 
@@ -88,7 +89,12 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
 
   async function cmd(type: CmdType) {
     try {
-      const body = type === "add_minutes" ? { type, minutes: Number(minutes) } : { type }
+      let body: Record<string, unknown> = { type }
+      if (type === "add_minutes") {
+        const m = parseMinutes(minutes, 1, 240)
+        if (!m.ok) return toast.error(m.error)
+        body = { type, minutes: m.value }
+      }
       const r = await send<{ id: number; delivered: boolean }>(`/api/devices/${d.id}/commands`, "POST", body)
       setSent(r.delivered ? "Đã gửi tới máy" : "Sẽ gửi khi máy online")
     } catch (e) {
@@ -170,9 +176,8 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
   )
 }
 
-function Danger({ childId }: { childId: string }) {
+function Danger({ childId, onWiped }: { childId: string; onWiped: () => void }) {
   const child = useChild()
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
@@ -184,7 +189,7 @@ function Danger({ childId }: { childId: string }) {
       toast.success("Đã xóa toàn bộ dữ liệu của con")
       setOpen(false)
       setTyped("")
-      router.refresh()
+      onWiped()
     } catch (e) {
       toast.error(errText(e))
     } finally {
@@ -290,7 +295,7 @@ export default function OverviewPage() {
         </CardContent>
       </Card>
 
-      <Danger childId={id} />
+      <Danger childId={id} onWiped={() => { today.reload(); devices.reload() }} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Ban, Globe, Smartphone } from "lucide-react"
 import { FadeIn } from "@/components/fade-in"
@@ -118,9 +118,11 @@ function Entry() {
   const router = useRouter()
   const token = useSearchParams().get("t")
   const [expired, setExpired] = useState(false)
+  const used = useRef<string | null>(null) // one-time token: strict mode runs effects twice
 
   useEffect(() => {
-    if (!token) return
+    if (!token || used.current === token) return
+    used.current = token
     send("/api/kid/session", "POST", { token }).then(
       () => router.replace("/kid"),
       () => setExpired(true),

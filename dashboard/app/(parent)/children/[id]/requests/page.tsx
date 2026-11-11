@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { useLoad } from "@/hooks/use-load"
 import { api, ApiError, errText, send } from "@/lib/api"
 import { formatVn } from "@/lib/time"
+import { parseMinutes } from "@/lib/minutes"
 import type { KidRequest } from "@/lib/types"
 
 const STATUS: Record<string, string> = { pending: "Đang chờ", approved: "Đã đồng ý", denied: "Đã từ chối" }
@@ -23,11 +24,17 @@ function Item({ r, onDone }: { r: KidRequest; onDone: () => void }) {
   const moreTime = r.type === "more_time"
 
   async function resolve(status: "approved" | "denied") {
+    let mins: number | null = null
+    if (moreTime && status === "approved") {
+      const m = parseMinutes(minutes, 5, 120)
+      if (!m.ok) return void toast.error(m.error)
+      mins = m.value
+    }
     setBusy(true)
     try {
       const body: Record<string, unknown> = { status }
       if (reply.trim()) body.reply = reply.trim()
-      if (moreTime && status === "approved") body.minutes = Number(minutes)
+      if (mins !== null) body.minutes = mins
       await send(`/api/requests/${r.id}`, "PATCH", body)
       toast.success(status === "approved" ? "Đã đồng ý yêu cầu" : "Đã từ chối yêu cầu")
       onDone()

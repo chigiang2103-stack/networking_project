@@ -18,7 +18,9 @@ if sys.platform == "win32":
 
 log = logging.getLogger(__name__)
 
-PYTHONW = os.path.join(AGENT_DIR, "venv", "Scripts", "pythonw.exe")
+# Python cài cho mọi người dùng (không venv). Trong service, sys.executable là pythonservice.exe
+# nằm ngay trong thư mục Python đó, nên pythonw.exe ở cùng sys.exec_prefix.
+PYTHONW = os.path.join(sys.exec_prefix, "pythonw.exe")
 
 
 def session_of(pid: int) -> int | None:
@@ -43,13 +45,15 @@ def kill_tree(pid: int) -> None:
     try:
         parent = psutil.Process(pid)
         procs = parent.children(recursive=True) + [parent]  # con trước, cha sau
-    except psutil.NoSuchProcess:
+    except psutil.Error:
         return
     for p in procs:
         try:
             p.kill()
         except psutil.NoSuchProcess:
             pass
+        except psutil.Error:  # AccessDenied với một tiến trình không được bỏ dở cả lượt
+            log.warning("cannot kill pid %s", p.pid, exc_info=True)
     psutil.wait_procs(procs, timeout=3)
 
 

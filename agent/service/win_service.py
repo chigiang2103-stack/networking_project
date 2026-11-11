@@ -17,14 +17,20 @@ AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if AGENT_DIR not in sys.path:
     sys.path.insert(0, AGENT_DIR)
 
-import servicemanager  # noqa: E402
-import win32service  # noqa: E402
-import win32serviceutil  # noqa: E402
+try:
+    import servicemanager
+    import win32service
+    import win32serviceutil
+    _ServiceBase = win32serviceutil.ServiceFramework
+except ImportError:  # không phải Windows: chỉ để import/kiểm thử phần không gọi OS
+    servicemanager = win32service = win32serviceutil = None
+    _ServiceBase = object
 
 CONFIG_PATH = os.path.join(AGENT_DIR, "config.json")
 UNINSTALL_SCRIPT = os.path.join(AGENT_DIR, "uninstall.ps1")
-SERVICE_ACCEPT_SESSIONCHANGE = getattr(win32service, "SERVICE_ACCEPT_SESSIONCHANGE", 0x80)
-SERVICE_CONTROL_SESSIONCHANGE = getattr(win32service, "SERVICE_CONTROL_SESSIONCHANGE", 14)
+SERVICE_ACCEPT_SESSIONCHANGE = 0x80   # winsvc.h
+SERVICE_CONTROL_SESSIONCHANGE = 14    # winsvc.h
+STOP_WAIT_HINT_MS = 30000  # khôi phục DNS + xóa luật tường lửa chạy nhiều lệnh netsh
 
 
 def _make_runtime():
@@ -35,7 +41,7 @@ def _make_runtime():
     return adapter, AgentRuntime(adapter, load_config(CONFIG_PATH))
 
 
-class OGKService(win32serviceutil.ServiceFramework):
+class OGKService(_ServiceBase):
     _svc_name_ = "OGKAgent"
     _svc_display_name_ = "OGK - Đồng hành cùng con (Agent)"
     _svc_description_ = (
@@ -68,7 +74,7 @@ class OGKService(win32serviceutil.ServiceFramework):
             _launch_uninstall()
 
     def SvcStop(self):
-        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
+        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING, waitHint=STOP_WAIT_HINT_MS)
         if self.runtime is not None:
             self.runtime.request_stop()
 

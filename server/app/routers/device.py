@@ -6,6 +6,7 @@ from ..clock import utcnow
 from ..db import get_db
 from ..errors import AuthError
 from ..schemas import DeviceAuditIn, EventBatch, HeartbeatIn, KidRequestIn, UninstallIn
+from .kid import make_link
 from ..security.device_auth import current_device
 from ..security.ratelimit import limit_auth
 from ..services import accounts, audit, enrollment, events, heartbeat, policy
@@ -64,3 +65,8 @@ def uninstall(body: UninstallIn, request: Request, dev=Depends(current_device),
 def post_request(body: KidRequestIn, dev=Depends(current_device), db: DbSession = Depends(get_db)):
     r = kid_requests.create(db, dev, body.type, body.subject, body.minutes, utcnow())
     return {"id": r.id}
+
+
+@router.post("/kid-link")
+def kid_link(request: Request, dev=Depends(current_device)):
+    return {"url": make_link(request.app.state.settings, dev.child_id)}

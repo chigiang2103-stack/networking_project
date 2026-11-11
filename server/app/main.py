@@ -5,7 +5,7 @@ from .clock import utcnow
 from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
-from .routers import auth, children, device, devices, enroll, reports, requests
+from .routers import auth, children, device, devices, enroll, kid, reports, requests
 from .security.ratelimit import TokenBucket
 from .ws import hub as ws_hub
 
@@ -16,6 +16,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.SessionLocal = make_sessionmaker(settings.db_url)
     app.state.auth_bucket = TokenBucket(10, 60)
+    app.state.used_jti = {}
     app.include_router(auth.router)
     app.include_router(children.router)
     app.include_router(enroll.router)
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(device.router)
     app.include_router(requests.router)
     app.include_router(reports.router)
+    app.include_router(kid.router)
     app.state.hub = ws_hub.Hub()
     app.include_router(ws_hub.router)
 

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session as DbSession
 from ..clock import utcnow
 from ..db import get_db
 from ..schemas import ChildIn, ChildPatch, PolicyPut
+from .kid import make_link
 from ..security.sessions_csrf import current_parent, current_parent_csrf
 from ..services import audit, children, enrollment, policy
 
@@ -76,3 +77,10 @@ async def put_policy(child_id: int, body: PolicyPut, request: Request,
         if d.revoked_at is None:
             await request.app.state.hub.send(d.id, {"type": "policy_changed", "version": new.version})
     return policy.as_out(new)
+
+
+@router.post("/{child_id}/kid-link")
+def kid_link(child_id: int, request: Request, parent=Depends(current_parent_csrf),
+             db: DbSession = Depends(get_db)):
+    children.get_child(db, parent.id, child_id)
+    return {"url": make_link(_st(request), child_id)}

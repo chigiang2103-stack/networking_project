@@ -164,3 +164,7 @@ class RequestResolveIn(_Strict):
     status: Literal["approved", "denied"]
     reply: Annotated[str, StringConstraints(max_length=500)] | None = None
     minutes: Annotated[int, Field(ge=5, le=120)] | None = None
+
+
+class KidSessionIn(_Strict):
+    token: str

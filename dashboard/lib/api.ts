@@ -52,7 +52,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    const fallback = res.status === 401 ? "Sai email hoặc mật khẩu" : res.status === 404 ? "Không tìm thấy" : "Có lỗi xảy ra, hãy thử lại"
+    const fallback = res.status === 401 && path.startsWith("/api/auth/login") ? "Sai email hoặc mật khẩu" : res.status === 404 ? "Không tìm thấy" : "Có lỗi xảy ra, hãy thử lại"
     throw new ApiError(res.status, MESSAGES[res.status] ?? (detailOf(body) || fallback))
   }
   if (res.status === 204) return undefined as T

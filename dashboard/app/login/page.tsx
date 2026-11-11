@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { send, setCsrf, errText } from "@/lib/api"
+import { ApiError, send, setCsrf, errText } from "@/lib/api"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -25,7 +25,7 @@ export default function LoginPage() {
       setCsrf(r.csrf_token)
       router.replace("/")
     } catch (err) {
-      setError(errText(err))
+      setError(err instanceof ApiError && err.status === 401 ? "Sai email hoặc mật khẩu" : errText(err))
       setBusy(false)
     }
   }

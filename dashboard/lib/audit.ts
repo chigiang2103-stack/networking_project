@@ -41,3 +41,26 @@ export function diffLines(oldV: unknown, newV: unknown): string[] {
   if (oldV == null && newV == null) return []
   return [`${short(oldV)} → ${short(newV)}`]
 }
+
+const SYSTEM_KEYS = ["version", "issued_at", "author", "schema", "child_id", "expires_after_days"]
+
+/** Plain-language sentence about an audit item, for the child. */
+export function kidSentence(a: { action: string; actor: string; old: unknown; new: unknown }): string {
+  const who = a.actor.startsWith("parent:") ? "Bố/Mẹ" : "Ứng dụng OGK"
+  if (a.action === "policy.update") {
+    const o = (a.old ?? {}) as Record<string, unknown>
+    const n = (a.new ?? {}) as Record<string, unknown>
+    const names: Record<string, string> = { quota: "thời gian dùng máy", schedule: "giờ được dùng máy", apps: "các ứng dụng bị chặn", domains: "các trang web bị chặn" }
+    const changed = Object.keys(names).filter((k) => !SYSTEM_KEYS.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k]))
+    return `${who} đã đổi ${changed.length ? changed.map((k) => names[k]).join(", ") : "luật dùng máy"}`
+  }
+  const m: Record<string, string> = {
+    "command.lock_now": "đã khóa máy",
+    "command.unlock": "đã mở khóa máy",
+    "command.add_minutes": "đã cho em thêm giờ",
+    "device.revoke": "đã gỡ một máy khỏi OGK",
+    "request.resolve": "đã trả lời yêu cầu của em",
+    "child.data_wipe": "đã xóa dữ liệu dùng máy của em",
+  }
+  return m[a.action] ? `${who} ${m[a.action]}` : `${who}: ${actionLabel(a.action).toLowerCase()}`
+}

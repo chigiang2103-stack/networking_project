@@ -4,6 +4,7 @@ import logging
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from ogk_core import app_rules, schedule
 from ogk_core.clock import vn_day, vn_local
@@ -11,7 +12,8 @@ from ogk_core.screentime import GRACE_SEC, IDLE_LIMIT_SEC, ScreenTime
 
 log = logging.getLogger("ogk.enforcer")
 IDLE_STALE_SEC = 15
-SCHEDULE_GRACE_SEC = 3  # must stay <= 5s (spec 4.3)
+SCHEDULE_GRACE_SEC = 2  # grace + LOCK_DELAY_TICKS must stay within 5 ticks (spec 4.3)
+LOCK_DELAY_TICKS = 2  # the notice goes out first so the child sees why the screen locks
 SAVE_EVERY_SEC = 10
 NOTICE_GAP_SEC = 60
 
@@ -36,31 +38,56 @@ class IdleTracker:
 
 class Enforcer:
     def __init__(self, adapter, policy, screentime: ScreenTime, commands, events, notices, store,
-                 clock, idle: IdleTracker, paused=lambda: False, monotonic=time.monotonic):
+                 clock, idle: IdleTracker, paused=lambda: False, monotonic=time.monotonic,
+                 executor=None):
         self.a, self.policy, self.st, self.cmds = adapter, policy, screentime, commands
         self.events, self.notices, self.store, self.clock = events, notices, store, clock
         self.idle, self.paused, self._mono = idle, paused, monotonic
         self._last_tick: float | None = None
         self._last_save = -1e18
         self._known: dict[int, dict] = {}  # pid -> {name, group, start, relevant, killed}
-        self._hash_cache: dict[tuple, str] = {}
+        self._hash_cache: dict[tuple, str | None] = {}
+        self._hash_jobs: dict[tuple, object] = {}
+        self._policy_ver = None
+        self._executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="ogk-hash")
+        self._lock_age = 0
         self._lock_reason: str | None = None
         self._sched_since: float | None = None
         self._grace_noticed = False
         self.status_info = {"remaining_sec": None, "state": "ok", "grace_left_sec": None}
 
     # ---- helpers ----
-    def _sha(self, p) -> str | None:
+    @staticmethod
+    def _needs_hash(policy: dict) -> bool:
+        apps = policy["apps"]
+        return bool(apps.get("group_of")) or any(
+            r.get("sha256") for r in apps.get("block", []) + apps.get("allow", []))
+
+    def _hash_key(self, p):
         if not p.exe:
             return None
         try:
             stt = os.stat(p.exe)
-            key = (p.exe, stt.st_size, stt.st_mtime)
-            if key not in self._hash_cache:
-                self._hash_cache[key] = app_rules.sha256_file(p.exe)
-            return self._hash_cache[key]
         except OSError:
             return None
+        return (p.exe, stt.st_size, stt.st_mtime)
+
+    def _request_hash(self, key) -> None:
+        if key in self._hash_cache or key in self._hash_jobs:
+            return
+
+        def job():
+            try:
+                return app_rules.sha256_file(key[0])
+            except OSError:
+                return None
+        self._hash_jobs[key] = self._executor.submit(job)  # never hash on the event loop
+
+    def _collect_hashes(self) -> None:
+        for key, fut in list(self._hash_jobs.items()):
+            if fut.done():
+                del self._hash_jobs[key]
+                self._hash_cache[key] = fut.result()
 
     @staticmethod
     def _relevant(name: str, sha: str | None, group: str | None, policy: dict) -> bool:
@@ -69,35 +96,56 @@ class Enforcer:
         return group is not None or any(
             r.get("name", "").lower() == name or (sha and r.get("sha256") == sha) for r in rules)
 
+    def _evaluate(self, pid: int, ent: dict, policy: dict) -> None:
+        """(Re)decide one process; used on first sight, on policy change and when its hash arrives."""
+        sha = self._hash_cache.get(ent["key"]) if ent["key"] else None
+        d = app_rules.match_app(ent["name"], sha, policy)
+        ent["group"], ent["relevant"] = d.group, self._relevant(ent["name"], sha, d.group, policy)
+        if d.blocked and not ent["blocked"]:
+            ent["blocked"] = True
+            self.events.record("blocked_app", ent["name"])
+            self.notices.push(
+                "blocked_app", f"Ứng dụng {ent['name']} tạm thời không mở được",
+                f"{d.reason}. Luật do {policy.get('author', 'Bố/Mẹ')} đặt. "
+                "Nếu em nghĩ bị chặn nhầm, em bấm nút bên dưới nhé.",
+                subject=ent["name"], can_appeal=True, key=f"app:{ent['name']}", min_interval=NOTICE_GAP_SEC)
+        elif not d.blocked:
+            ent["blocked"] = False
+        if ent["relevant"] and not ent["blocked"] and not ent["started"]:
+            ent["started"] = True
+            self.events.record("app_start", ent["name"])
+
     def _scan(self, sids: list[int], policy: dict) -> set[str]:
         """Update the process table; kill blocked apps; return groups currently running."""
         now = self._mono()
+        self._collect_hashes()
+        version = policy.get("version")
+        reeval = version != self._policy_ver
+        self._policy_ver = version
+        hashing = self._needs_hash(policy)
         seen: set[int] = set()
         for sid in sids:
             for p in self.a.list_processes(sid):
                 seen.add(p.pid)
-                if p.pid in self._known:
-                    continue
-                name = p.name.lower()
-                sha = self._sha(p)
-                d = app_rules.match_app(name, sha, policy)
-                ent = {"name": name, "group": d.group, "start": now, "killed": d.blocked,
-                       "relevant": self._relevant(name, sha, d.group, policy)}
-                self._known[p.pid] = ent
-                if d.blocked:
-                    self.a.kill_tree(p.pid)
-                    self.events.record("blocked_app", name)
-                    self.notices.push(
-                        "blocked_app", f"Ứng dụng {name} tạm thời không mở được",
-                        f"{d.reason}. Luật do {policy.get('author', 'Bố/Mẹ')} đặt. "
-                        "Nếu em nghĩ bị chặn nhầm, em bấm nút bên dưới nhé.",
-                        subject=name, can_appeal=True, key=f"app:{name}", min_interval=NOTICE_GAP_SEC)
-                elif ent["relevant"]:
-                    self.events.record("app_start", name)
+                ent = self._known.get(p.pid)
+                if ent is None:
+                    key = self._hash_key(p) if hashing else None
+                    if key:
+                        self._request_hash(key)
+                    ent = self._known[p.pid] = {"name": p.name.lower(), "group": None, "start": now,
+                                                "killed": False, "blocked": False, "relevant": False,
+                                                "started": False, "key": key}
+                    self._evaluate(p.pid, ent, policy)
+                elif reeval or (ent["key"] and ent["key"] in self._hash_cache and not ent.get("hashed")):
+                    ent["hashed"] = bool(ent["key"] in self._hash_cache)
+                    self._evaluate(p.pid, ent, policy)
+                if ent["blocked"]:
+                    self.a.kill_tree(p.pid)  # retried every tick while the pid is still alive
+                    ent["killed"] = True
         for pid in [k for k in self._known if k not in seen]:
             ent = self._known.pop(pid)
-            if ent["relevant"] and not ent["killed"]:
-                self.events.record("app_stop", ent["name"], int(now - ent["start"]))
+            if ent["started"] and not ent["blocked"]:
+                self.events.record("app_stop", ent["name"], min(int(now - ent["start"]), 86400))
         return {e["group"] for e in self._known.values() if e["group"] and not e["killed"]}
 
     def _kill_groups(self, groups: set[str], policy: dict) -> None:
@@ -146,7 +194,10 @@ class Enforcer:
             reason = "parent"
         elif res.state == "locked":
             reason = "quota"
-        elif not schedule.is_allowed(policy["schedule"], local):
+        sched_ok = schedule.is_allowed(policy["schedule"], local)
+        if sched_ok:
+            self._sched_since = None  # reset whatever branch decides the lock, so the next one warns again
+        elif reason is None:
             if self._sched_since is None:
                 self._sched_since = now_m
                 self.notices.push("grace", "Sắp hết giờ dùng máy",
@@ -154,8 +205,6 @@ class Enforcer:
                                   f"Luật do {policy.get('author', 'Bố/Mẹ')} đặt.")
             if now_m - self._sched_since >= SCHEDULE_GRACE_SEC:
                 reason = "schedule"
-        else:
-            self._sched_since = None
         if res.state == "grace" and not self._grace_noticed:
             self._grace_noticed = True
             self.notices.push("grace", "Hết giờ dùng máy hôm nay",
@@ -173,7 +222,8 @@ class Enforcer:
             self.notices.push("locked", "Máy đang khóa", f"{text} Luật do "
                               f"{policy.get('author', 'Bố/Mẹ')} đặt.")
         self._lock_reason = reason
-        if reason:
+        self._lock_age = 0 if (changed or not reason) else self._lock_age + 1
+        if reason and self._lock_age >= LOCK_DELAY_TICKS:
             for s in kids:
                 if not s.locked:
                     self.a.disconnect_session(s.session_id)

@@ -26,6 +26,8 @@ class FakeWinAdapter:
 
     def disconnect_session(self, session_id):
         self.disconnected.append(session_id)
+        self.session_list = [SessionInfo(x.session_id, x.username, x.is_admin, True)
+                             if x.session_id == session_id else x for x in self.session_list]
         self.calls.append(("disconnect_session", session_id))
 
     def list_processes(self, session_id):

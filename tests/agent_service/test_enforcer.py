@@ -17,6 +17,15 @@ DEFAULT = {"quota": {"weekday_min": 90, "weekend_min": 120, "groups": {}},
                        "block_doh": False}}
 
 
+class SyncExec:
+    """Runs hash jobs inline so tests stay deterministic."""
+    def submit(self, fn):
+        from concurrent.futures import Future
+        f = Future()
+        f.set_result(fn())
+        return f
+
+
 def make(tmp_path, adapter, store, clock, fc, notices, audit, events, policy=None):
     p = tmp_path / "d.json"
     body = {**DEFAULT, **(policy or {})}
@@ -25,7 +34,7 @@ def make(tmp_path, adapter, store, clock, fc, notices, audit, events, policy=Non
     st = ScreenTime()
     cmds = CommandHandler(store, st, events)
     idle = IdleTracker(fc.monotonic)
-    enf = Enforcer(adapter, pm, st, cmds, events, notices, store, clock, idle, monotonic=fc.monotonic)
+    enf = Enforcer(adapter, pm, st, cmds, events, notices, store, clock, idle, monotonic=fc.monotonic, executor=SyncExec())
     return enf, st, cmds, idle
 
 
@@ -61,7 +70,7 @@ def test_quota_grace_then_disconnect(env, adapter, store, fc):
     enf, *_ = env({"quota": {"weekday_min": 3, "weekend_min": 3, "groups": {}}})
     run(enf, fc, 181)
     assert enf.status_info["state"] == "grace" and adapter.disconnected == []
-    run(enf, fc, 60)
+    run(enf, fc, 62)  # 60s grace + the 2-tick notice delay
     assert adapter.disconnected and "locked" in types(store)
     assert types(store).count("locked") == 1
 
@@ -69,10 +78,12 @@ def test_quota_grace_then_disconnect(env, adapter, store, fc):
 def test_relocked_session_disconnected_again(env, adapter, fc):
     enf, *_ = env({"quota": {"weekday_min": 1, "weekend_min": 1, "groups": {}}})
     run(enf, fc, 130)
-    n = len(adapter.disconnected)
-    assert n >= 1
-    run(enf, fc, 2)
-    assert len(adapter.disconnected) > n  # session fake stays unlocked -> disconnected each tick
+    assert len(adapter.disconnected) == 1 and adapter.session_list[0].locked
+    run(enf, fc, 5)
+    assert len(adapter.disconnected) == 1  # still locked: nothing to do
+    adapter.session_list = [SessionInfo(1, "kid", False, False)]  # child logs back in
+    run(enf, fc, 1)
+    assert len(adapter.disconnected) == 2  # re-disconnected on the very next tick
 
 
 def test_outside_schedule_disconnects_within_5_ticks(env, adapter, fc):
@@ -111,7 +122,7 @@ def test_lock_now_and_unlock(env, adapter, fc):
     run(enf, fc, 1)
     assert adapter.disconnected == []
     assert cmds.handle({"cmd_id": 1, "type": "lock_now"})
-    run(enf, fc, 1)
+    run(enf, fc, 3)
     assert adapter.disconnected
     cmds.handle({"cmd_id": 2, "type": "unlock"})
     adapter.disconnected.clear()
@@ -163,3 +174,68 @@ def test_app_start_stop_only_for_relevant(env, adapter, store, fc):
     evs = store.pending_events(100)
     assert [(e["type"], e["subject"]) for e in evs] == [("app_start", "calc.exe"), ("app_stop", "calc.exe")]
     assert evs[1]["duration_sec"] >= 1
+
+
+def test_notice_precedes_disconnect_by_two_ticks(env, adapter, fc, notices):
+    enf, _, cmds, _ = env()
+    run(enf, fc, 1)
+    notices.drain()
+    cmds.handle({"cmd_id": 1, "type": "lock_now"})
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain()] == ["locked"] and adapter.disconnected == []
+    run(enf, fc, 1)
+    assert adapter.disconnected == []
+    run(enf, fc, 1)
+    assert adapter.disconnected
+
+
+def test_rule_arriving_later_kills_running_app_and_kill_is_retried(env, adapter, store, fc):
+    enf, *_ = env()
+    adapter.add_proc(10, "game.exe")
+    run(enf, fc, 2)
+    assert adapter.killed == []
+    enf.policy._default = {**enf.policy._default,
+                           "apps": {"block": [{"name": "game.exe"}], "allow": [], "group_of": {}}}
+    enf.policy._body = {**enf.policy._default, "version": 5, "issued_at": "2026-11-11T03:00:00Z",
+                        "author": "x"}
+    run(enf, fc, 1)
+    assert adapter.killed == [10]
+    # kill that does not take effect: process stays -> tried again
+    adapter.add_proc(11, "game.exe")
+    adapter.kill_tree = lambda pid: adapter.killed.append(pid)  # fails to remove it
+    run(enf, fc, 3)
+    assert adapter.killed.count(11) >= 2
+    assert types(store).count("blocked_app") == 2
+
+
+def test_no_hashing_without_sha_rules(env, adapter, fc, monkeypatch):
+    import ogk_core.app_rules as ar
+    calls = []
+    monkeypatch.setattr(ar, "sha256_file", lambda p: calls.append(p) or "x")
+    enf, *_ = env()
+    open(adapter.data_dir() + "/a.exe", "wb").write(b"1")
+    adapter.add_proc(1, "a.exe", exe=adapter.data_dir() + "/a.exe")
+    run(enf, fc, 3)
+    assert calls == []
+
+
+def test_app_stop_duration_clamped(env, adapter, store, fc):
+    enf, *_ = env({"apps": {"block": [], "allow": [{"name": "calc.exe"}], "group_of": {}}})
+    adapter.add_proc(2, "calc.exe")
+    run(enf, fc, 1)
+    fc.mono += 200000
+    adapter.procs[1] = []
+    enf.tick()
+    stop = [e for e in store.pending_events() if e["type"] == "app_stop"][0]
+    assert stop["duration_sec"] == 86400
+
+
+def test_schedule_warning_repeats_after_other_lock(env, adapter, fc, notices):
+    enf, st, cmds, _ = env({"schedule": ["0" * 48] * 7})
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+    enf.policy._default["schedule"] = ["1" * 48] * 7  # now allowed again
+    run(enf, fc, 1)
+    enf.policy._default["schedule"] = ["0" * 48] * 7
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]

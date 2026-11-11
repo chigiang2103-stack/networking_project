@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import os
 import socket
+import subprocess
 import sys
 
 # pythonservice.exe nạp file này theo đường dẫn (thêm agent\service vào sys.path),
@@ -21,6 +22,7 @@ import win32service  # noqa: E402
 import win32serviceutil  # noqa: E402
 
 CONFIG_PATH = os.path.join(AGENT_DIR, "config.json")
+UNINSTALL_SCRIPT = os.path.join(AGENT_DIR, "uninstall.ps1")
 SERVICE_ACCEPT_SESSIONCHANGE = getattr(win32service, "SERVICE_ACCEPT_SESSIONCHANGE", 0x80)
 SERVICE_CONTROL_SESSIONCHANGE = getattr(win32service, "SERVICE_CONTROL_SESSIONCHANGE", 14)
 
@@ -62,11 +64,23 @@ class OGKService(win32serviceutil.ServiceFramework):
             servicemanager.LogErrorMsg(f"OGKAgent crashed: {e!r}")
             raise
         servicemanager.LogInfoMsg("OGKAgent stopped")
+        if os.path.exists(os.path.join(self.adapter.data_dir(), "uninstall.ok")):
+            _launch_uninstall()
 
     def SvcStop(self):
         self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
         if self.runtime is not None:
             self.runtime.request_stop()
+
+
+def _launch_uninstall() -> None:
+    """Phụ huynh đã xác nhận gỡ bằng mật khẩu (runtime ghi uninstall.ok rồi dừng):
+    chạy uninstall.ps1 tách rời; script chờ service dừng hẳn rồi mới gỡ."""
+    servicemanager.LogInfoMsg("OGKAgent: parent-confirmed uninstall, launching uninstall.ps1")
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                      "-File", UNINSTALL_SCRIPT], cwd=os.environ.get("SystemRoot", r"C:\Windows"),
+                     creationflags=flags, close_fds=True)
 
 
 def _enroll(argv: list[str]) -> None:

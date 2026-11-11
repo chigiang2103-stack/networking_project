@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sys
+import time
 
 from ogk_win import DATA_DIR, acl, browser_policy, dpapi, firewall, netcfg, processes, sessions
 from service.adapter import ProcInfo, SessionInfo
@@ -15,6 +16,7 @@ if sys.platform == "win32":
 log = logging.getLogger(__name__)
 
 SM_CLEANBOOT = 67
+DISCONNECT_PENDING_SEC = 10
 
 
 def _is_loopback(server: str) -> bool:
@@ -26,6 +28,7 @@ class RealWinAdapter:
         self._locked: set[int] = set()
         self._admin: dict[str, bool] = {}
         self._seen_upstreams: list[str] = []
+        self._disconnecting: dict[int, float] = {}  # session_id -> monotonic lúc gọi ngắt
 
     # --- phiên và tiến trình ---
     def sessions(self) -> list[SessionInfo]:
@@ -34,7 +37,12 @@ class RealWinAdapter:
             # shortcut: cache is_admin theo tên người dùng suốt đời service; đổi nhóm cần khởi động lại service.
             if user not in self._admin:
                 self._admin[user] = sessions.is_admin(user)
-            locked = sid in self._locked or state == sessions.WTS_DISCONNECTED
+            pending = self._disconnecting.get(sid)
+            if state == sessions.WTS_DISCONNECTED or (
+                    pending is not None and time.monotonic() - pending > DISCONNECT_PENDING_SEC):
+                self._disconnecting.pop(sid, None)
+                pending = None
+            locked = sid in self._locked or pending is not None or state == sessions.WTS_DISCONNECTED
             out.append(SessionInfo(sid, user, self._admin[user], locked))
         return out
 
@@ -42,7 +50,16 @@ class RealWinAdapter:
         sessions.apply_session_event(self._locked, event_type, session_id)
 
     def disconnect_session(self, session_id: int) -> None:
-        sessions.disconnect_session(session_id)
+        # WTSDisconnectSession(Wait=False) đổi trạng thái WTS bất đồng bộ: đánh dấu khóa ngay để
+        # tick 1 giây kế tiếp của enforcer không ngắt lại. Dấu tự hết khi WTS đã là Disconnected
+        # (hoặc sau 10 giây), nên trẻ đăng nhập lại khi còn bị khóa vẫn bị ngắt lại kể cả khi
+        # không nhận được SERVICE_CONTROL_SESSIONCHANGE.
+        self._disconnecting[session_id] = time.monotonic()
+        try:
+            sessions.disconnect_session(session_id)
+        except Exception:
+            self._disconnecting.pop(session_id, None)
+            raise
 
     def list_processes(self, session_id: int) -> list[ProcInfo]:
         return processes.list_processes(session_id)

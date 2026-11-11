@@ -1,0 +1,7 @@
+{
+  "server_url": "https://ogk.lab",
+  "spki_sha256": "<sha256 hex của SubjectPublicKeyInfo chứng chỉ server>",
+  "ca_file": "C:\\Program Files\\OGK\\agent\\ca.pem",
+  "data_dir": "C:\\ProgramData\\OGK",
+  "assets_dir": "C:\\Program Files\\OGK\\agent\\data"
+}

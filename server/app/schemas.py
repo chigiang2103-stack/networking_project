@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field,
+from pydantic import (AfterValidator, TypeAdapter, BaseModel, BeforeValidator, ConfigDict, Field,
                       StringConstraints, model_validator)
 
 
@@ -18,6 +18,7 @@ Domain = Annotated[
     BeforeValidator(lambda v: v.strip().lower() if isinstance(v, str) else v),
     StringConstraints(pattern=_DOMAIN_RE, max_length=253),
 ]
+Domain_adapter = TypeAdapter(Domain)
 Category = Literal["education", "entertainment", "social", "game", "inappropriate",
                    "uncategorized", "vpn_proxy", "doh"]
 Minutes = Annotated[int, Field(ge=0, le=1440)]
@@ -142,3 +143,24 @@ class DeviceAuditIn(_Strict):
 
 class UninstallIn(_Strict):
     parent_password: str
+
+
+# ---- kid requests ----
+class KidRequestIn(_Strict):
+    type: Literal["more_time", "wrong_block"]
+    subject: Annotated[str, StringConstraints(min_length=1, max_length=253)]
+    minutes: Annotated[int, Field(ge=5, le=120)] | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.type == "more_time" and self.minutes is None:
+            raise ValueError("more_time cần số phút")
+        if self.type == "wrong_block":
+            Domain_adapter.validate_python(self.subject)  # raises -> 422
+        return self
+
+
+class RequestResolveIn(_Strict):
+    status: Literal["approved", "denied"]
+    reply: Annotated[str, StringConstraints(max_length=500)] | None = None
+    minutes: Annotated[int, Field(ge=5, le=120)] | None = None

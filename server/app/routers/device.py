@@ -5,10 +5,11 @@ from .. import models as m
 from ..clock import utcnow
 from ..db import get_db
 from ..errors import AuthError
-from ..schemas import DeviceAuditIn, EventBatch, HeartbeatIn, UninstallIn
+from ..schemas import DeviceAuditIn, EventBatch, HeartbeatIn, KidRequestIn, UninstallIn
 from ..security.device_auth import current_device
 from ..security.ratelimit import limit_auth
 from ..services import accounts, audit, enrollment, events, heartbeat, policy
+from ..services import requests as kid_requests
 
 router = APIRouter(prefix="/api/device")
 
@@ -57,3 +58,9 @@ def uninstall(body: UninstallIn, request: Request, dev=Depends(current_device),
                  target=f"device:{dev.id}", ip=_ip(request))
     enrollment.revoke(db, dev, f"device:{dev.id}", _ip(request), utcnow())
     return {"ok": True}
+
+
+@router.post("/requests")
+def post_request(body: KidRequestIn, dev=Depends(current_device), db: DbSession = Depends(get_db)):
+    r = kid_requests.create(db, dev, body.type, body.subject, body.minutes, utcnow())
+    return {"id": r.id}

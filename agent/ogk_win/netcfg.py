@@ -35,12 +35,20 @@ def parse_show_dns(output: str) -> dict[str, list[str]]:
 
 
 def build_set_dns_argv(iface: str, servers: list[str], family: str) -> list[list[str]]:
-    """argv netsh đặt DNS tĩnh cho một họ địa chỉ; không còn máy chủ nào của họ này → DHCP."""
+    """argv netsh đặt DNS tĩnh cho một họ địa chỉ (ipv4|ipv6).
+
+    Họ không có máy chủ nào trong `servers`:
+    - `servers` chỉ gồm loopback (OGK chiếm DNS) → tĩnh, không máy chủ: không để DNS
+      IPv6 từ DHCP/RA đi vòng qua proxy (proxy chỉ nghe 127.0.0.1);
+    - còn lại (khôi phục, hoặc [] ) → DHCP."""
     version = 4 if family == "ipv4" else 6
+    ips = [ip for s in servers if (ip := _ip(s))]
     mine = [s for s in servers if (ip := _ip(s)) and ip.version == version]
     base = ["netsh", "interface", family]
     name = f"name={iface}"
     if not mine:
+        if ips and all(ip.is_loopback for ip in ips):
+            return [base + ["set", "dnsservers", name, "source=static", "address=none", "validate=no"]]
         return [base + ["set", "dnsservers", name, "source=dhcp"]]
     cmds = [base + ["set", "dnsservers", name, "source=static", f"address={mine[0]}",
                     "register=primary", "validate=no"]]

@@ -59,7 +59,12 @@ def test_build_set_dns_argv_static_and_dhcp():
          "address=::1", "register=primary", "validate=no"]]
     assert netcfg.build_set_dns_argv("Wi-Fi", [], "ipv4") == [
         ["netsh", "interface", "ipv4", "set", "dnsservers", "name=Wi-Fi", "source=dhcp"]]
-    assert netcfg.build_set_dns_argv("Wi-Fi", ["127.0.0.1"], "ipv6")[0][-1] == "source=dhcp"
+    # OGK chiếm DNS chỉ bằng 127.0.0.1 → IPv6 không còn máy chủ nào (không đi vòng proxy)
+    assert netcfg.build_set_dns_argv("Wi-Fi", ["127.0.0.1"], "ipv6") == [
+        ["netsh", "interface", "ipv6", "set", "dnsservers", "name=Wi-Fi", "source=static",
+         "address=none", "validate=no"]]
+    # khôi phục DNS gốc chỉ có IPv4 → IPv6 về DHCP
+    assert netcfg.build_set_dns_argv("Wi-Fi", ["192.168.1.1"], "ipv6")[0][-1] == "source=dhcp"
 
 
 def _arg(rule, key):

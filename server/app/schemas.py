@@ -70,3 +70,18 @@ class ChildIn(_Strict):
 class ChildPatch(_Strict):
     nickname: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
     birth_year: Annotated[int, Field(ge=1900, le=2100)] | None = None
+
+
+# ---- devices ----
+class EnrollCodeIn(_Strict):
+    guardian_confirmed: Literal[True]
+
+
+class EnrollIn(_Strict):
+    code: Annotated[str, StringConstraints(min_length=8, max_length=16)]
+    fp_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{64}$")]
+    device_name: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class RefreshIn(_Strict):
+    refresh_token: str

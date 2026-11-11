@@ -68,3 +68,19 @@ def parent_client(app, make_parent):
 @pytest.fixture
 def other_parent_client(app, make_parent):
     return _logged_in(app, make_parent, "khac@ogk.lab", "mat-khau-demo-2")
+
+
+FP = "a" * 64
+
+
+@pytest.fixture
+def device(parent_client):
+    """A fully enrolled device (via the API) of a fresh child of parent_client."""
+    cid = parent_client.post("/api/children", json={"nickname": "An", "birth_year": 2017}).json()["id"]
+    code = parent_client.post(f"/api/children/{cid}/enroll-codes",
+                              json={"guardian_confirmed": True}).json()["code"]
+    r = parent_client.post("/api/enroll", json={"code": code, "fp_hash": FP, "device_name": "PC-An"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    return {"device_id": j["device_id"], "child_id": cid, "access": j["access_token"],
+            "refresh": j["refresh_token"], "headers": {"Authorization": f"Bearer {j['access_token']}"}}

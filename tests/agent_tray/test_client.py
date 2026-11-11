@@ -81,15 +81,15 @@ def test_loop_helpers_survive_server_down(server):
     url, _ = server
     c = LocalClient(url, "secret")
     assert refresh(c, 3.0) == STATUS
-    seen_ids: set[int] = set()
-    assert [n["id"] for n in poll_notices(c, seen_ids)] == [1]
-    assert poll_notices(c, seen_ids) == []  # không hiện lại notice đã thấy
+    # service khởi động lại → id lặp lại; notice ở cả hai lần poll đều phải được hiển thị
+    assert [n["id"] for n in poll_notices(c)] == [1]
+    assert [n["id"] for n in poll_notices(c)] == [1]
 
     down = LocalClient("http://127.0.0.1:1", "secret")  # cổng không ai nghe
     with pytest.raises(LocalApiError):
         down.status()
     assert refresh(down, 3.0) is None
-    assert poll_notices(down, set()) is None
+    assert poll_notices(down) is None
 
 
 def test_idle_seconds_handles_tick_wraparound():

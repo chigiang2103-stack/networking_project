@@ -43,15 +43,15 @@ def refresh(client: LocalClient, idle_sec: float) -> dict | None:
         return None
 
 
-def poll_notices(client: LocalClient, seen: set[int]) -> list[dict] | None:
-    """Một lần long-poll; trả các notice chưa thấy, None khi lỗi. Không ném lỗi."""
+def poll_notices(client: LocalClient) -> list[dict] | None:
+    """Một lần long-poll; None khi lỗi. Không ném lỗi.
+
+    Local API giao mỗi notice đúng một lần, và id bắt đầu lại từ 1 khi service khởi động
+    lại, nên KHÔNG lọc theo id đã thấy (sẽ nuốt mất notice mới)."""
     try:
-        notices = client.notices(wait=25)
+        return client.notices(wait=25)
     except LocalApiError:
         return None
-    fresh = [n for n in notices if n["id"] not in seen]
-    seen.update(n["id"] for n in fresh)
-    return fresh
 
 
 def make_image():
@@ -108,9 +108,8 @@ class Tray:
             time.sleep(TICK_SEC)
 
     def _notice_loop(self) -> None:
-        seen: set[int] = set()
         while True:
-            fresh = poll_notices(self.client, seen)
+            fresh = poll_notices(self.client)
             if fresh is None:
                 time.sleep(TICK_SEC)
                 continue

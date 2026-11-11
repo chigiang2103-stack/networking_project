@@ -41,7 +41,6 @@ networking_project/
 │   │   ├── domain_rules.py     # khớp miền + miền con, SafeSearch, DoH, miễn chặn NT6
 │   │   ├── app_rules.py        # khớp SHA-256 trước, tên tiến trình sau
 │   │   ├── policy.py           # verify Ed25519, chống quay lui version, hết hạn 7 ngày → mặc định
-│   │   ├── default_policy.json # chính sách an toàn mặc định 6–11 tuổi
 │   │   ├── exempt.py           # danh sách miễn chặn vĩnh viễn NT6 (hardcode)
 │   │   ├── events.py           # schema sự kiện + idempotency key
 │   │   └── dns_packet.py       # parse/build gói DNS (dnslib)
@@ -90,8 +89,9 @@ networking_project/
 ├── scripts/
 │   ├── make_ca.py              # CA lab + cert server (SAN: IP LAN, ogk.lab)
 │   └── bench/                  # đo M4
-├── data/
+├── data/                       # dùng chung cho server và agent (agent đóng gói bản sao khi cài)
 │   ├── categories.csv          # ≥ 200 miền, 6 nhóm (+ nhóm phụ vpn_proxy, doh)
+│   ├── default_policy.json     # chính sách an toàn mặc định 6–11 tuổi (v1 của trẻ mới + fallback 7 ngày)
 │   └── testset_domains.csv     # bộ kiểm thử 50 + 20 miền theo Phụ lục đề bài
 ├── tests/  agent/  server/  integration/  windows_manual.md
 └── docs/   BaoCao.docx  BaoCaoKyThuatMang.pdf  PRIVACY.md  PRIVACY_KID.md
@@ -112,7 +112,7 @@ Tray (phiên người dùng) ──HTTP 127.0.0.1:47600 + X-OGK-Local──► S
 
 ### Phụ thuộc
 
-- **Server:** fastapi, uvicorn, sqlalchemy, alembic, argon2-cffi, cryptography, pyjwt, reportlab, pytest, httpx.
+- **Server:** fastapi, uvicorn, sqlalchemy, alembic, argon2-cffi, cryptography, pyjwt, pytest, httpx.
 - **Agent:** pywin32, psutil, dnslib, cryptography, httpx, websockets, tldextract (snapshot offline, không tải mạng), pystray, pillow, pywebview, pytest.
 - **Dashboard:** đã có; thêm `recharts` qua component `chart` của shadcn.
 - **Hạ tầng:** Caddy (`brew install caddy`).
@@ -135,14 +135,15 @@ parent 1 ──< child 1 ──< device
 |---|---|---|
 | `parent` | id, email UNIQUE, pw_hash, failed_count, locked_until, role (`parent`/`admin`), created_at | argon2id |
 | `session` | id_hash PK, parent_id, csrf_token, ip, expires_at | 12 giờ; logout xóa dòng |
-| `child` | id, parent_id, nickname_enc, birth_year, kid_view_token_hash, created_at | Chỉ năm sinh; nickname AES-GCM |
-| `device` | id, child_id, name, fingerprint_hash, refresh_hash, revoked_at, last_seen, applied_version, clock_skew_sec | |
+| `child` | id, parent_id, nickname_enc, birth_year, created_at | Chỉ năm sinh; nickname AES-GCM |
+| `daily_usage` | (device_id, day) PK, child_id, used_sec | Cập nhật từ heartbeat; nguồn cho biểu đồ thời lượng ngày/tuần |
+| `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, revoked_at, last_seen, applied_version, clock_skew_sec | |
 | `enroll_code` | code_hash, child_id, created_by, expires_at (+10'), used_at, guardian_confirmed | Điểm ghi nhận đồng ý (NĐ 13/2023) |
 | `policy` | id, child_id, version, body_json, signature, created_by, created_at | UNIQUE(child_id, version) |
 | `event` | id, idem_key UNIQUE, ts, device_id, child_id, type, subject, duration_sec, policy_id | Đúng lược đồ đề bài + idem_key |
 | `command` | id, device_id, type, minutes, created_at, delivered_at, acked_at | type ∈ {lock_now, unlock, add_minutes, wipe_local} |
 | `kid_request` | id, child_id, device_id, type, subject, minutes, status, reply_enc, created_at, resolved_at | type ∈ {more_time, wrong_block}; status ∈ {pending, approved, denied} |
-| `audit_log` | id, ts, actor, ip, action, target, old_json, new_json | actor = `parent:<id>` / `device:<id>` / `system` |
+| `audit_log` | id, ts, actor, ip, action, child_id, target, old_json, new_json | actor = `parent:<id>` / `device:<id>` / `system` |
 | `category` | domain PK, category | nạp từ CSV |
 | `app_signature` | sha256 PK, name, category | |
 
@@ -172,15 +173,15 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 | `usage` | (day_key, group) → used_sec; `day_key` tính từ giờ tin cậy, múi giờ Asia/Ho_Chi_Minh |
 | `event_queue` | idem_key (UUIDv4), json, sent |
 | `clock` | server_time_at_sync, monotonic_at_sync, last_trusted_time |
-| `secrets` | device_id, refresh_token, policy_pubkey, kid_token — mã hóa DPAPI (máy) |
+| `secrets` | device_id, refresh_token, policy_pubkey — mã hóa DPAPI (máy) |
 | `processed_cmds` | cmd_id (chống thực thi lệnh hai lần) |
 
-`spki_sha256` và `server_url` đọc từ `config.json` cài kèm.
+`spki_sha256` và `server_url` đọc từ `config.json` cài kèm. `categories.csv` và `default_policy.json` được cài cùng agent từ `data/`; agent tra nhóm của tên miền từ bảng này khi áp `block_categories`.
 
 ### 2.4 Lưu trữ và xóa
 
-- Job hằng ngày xóa `event`, `kid_request`, `command`, `audit_log` có thời điểm > 90 ngày.
-- "Xóa toàn bộ dữ liệu của con tôi": server xóa `event` + `kid_request` của trẻ, tạo `command wipe_local` cho mọi thiết bị của trẻ (giao qua WS, hoặc heartbeat nếu offline); agent xóa `usage` + `event_queue`; ghi đúng một dòng audit.
+- Job hằng ngày xóa `event`, `kid_request`, `command`, `audit_log`, `daily_usage` có thời điểm > 90 ngày.
+- "Xóa toàn bộ dữ liệu của con tôi": server xóa `event` + `kid_request` + `daily_usage` của trẻ, tạo `command wipe_local` cho mọi thiết bị của trẻ (giao qua WS, hoặc heartbeat nếu offline); agent xóa `usage` + `event_queue`; ghi đúng một dòng audit.
 
 ---
 
@@ -189,7 +190,7 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 ### 3.1 Vòng đời thiết bị
 
 1. Phụ huynh `POST /api/children/{id}/enroll-codes` (xác nhận là người giám hộ) → mã 8 ký tự, hạn 10 phút.
-2. Agent kết nối TLS, **kiểm tra pin trước mọi request** → `POST /api/enroll {code, fp_hash, device_name}` → `{device_id, access_token, refresh_token, policy_pubkey, kid_token, server_time}`.
+2. Agent kết nối TLS, **kiểm tra pin trước mọi request** → `POST /api/enroll {code, fp_hash, device_name}` → `{device_id, access_token, refresh_token, policy_pubkey, server_time}`.
 3. Agent mở WS `/ws/device`, gửi token trong tin nhắn đầu tiên.
 4. Heartbeat mỗi 60s.
 5. Refresh: `POST /api/device/token/refresh` xoay vòng; refresh cũ bị dùng lại → thu hồi thiết bị + audit.
@@ -201,7 +202,8 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 
 | Endpoint | Request | Response |
 |---|---|---|
-| `POST /api/device/heartbeat` | policy_version, used_today_sec, state, wall_time, queue_len | latest_version, server_time, commands[], replies[] |
+| `POST /api/device/heartbeat` | policy_version, day, used_today_sec, state, wall_time, queue_len | latest_version, server_time, commands[], replies[] |
+| `POST /api/device/kid-link` | — | {url} — link `/kid?t=<token một lần, 5 phút>` |
 | `GET /api/device/policy` | — | {body, signature} |
 | `POST /api/device/events` | events[≤100] (có idem_key) | {accepted, duplicates} — `INSERT OR IGNORE` |
 | `POST /api/device/requests` | type, subject, minutes | {id} |
@@ -233,18 +235,18 @@ trusted_now = server_time_at_sync + (monotonic() − monotonic_at_sync)
 - Xác thực: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` (trả csrf_token).
 - Trẻ: `GET|POST /api/children`, `GET|PATCH|DELETE /api/children/{id}`.
 - Ghép đôi: `POST /api/children/{id}/enroll-codes`; thiết bị: `GET /api/children/{id}/devices`, `DELETE /api/devices/{id}`.
-- Chính sách: `GET|PUT /api/children/{id}/policy` — PUT tạo version mới, ký, audit (cũ/mới), đẩy `policy_changed`.
+- Chính sách: `GET|PUT /api/children/{id}/policy` — PUT nhận `base_version` (khác bản hiện tại → 409, chống ghi đè giữa hai tab), tạo version mới, ký, audit (cũ/mới), đẩy `policy_changed`.
 - Lệnh: `POST /api/devices/{id}/commands`.
-- Báo cáo: `GET /api/children/{id}/reports?range=day|week[&format=csv|pdf]` — thời lượng theo ngày/tuần, top 10 app, top 10 miền, số lần chặn.
+- Báo cáo: `GET /api/children/{id}/reports?range=day|week[&format=csv]` (đề bài cho phép PDF **hoặc** CSV → chỉ làm CSV) — thời lượng theo ngày/tuần, top 10 app, top 10 miền, số lần chặn.
 - Yêu cầu của trẻ: `GET /api/children/{id}/requests`, `PATCH /api/requests/{id}` (duyệt → tạo `add_minutes` hoặc thêm miền vào allow, ghi `override_granted`).
 - Nhật ký: `GET /api/children/{id}/audit?page=`.
-- Dữ liệu: `DELETE /api/children/{id}/data`; liên kết cho trẻ: `POST /api/children/{id}/kid-link`.
+- Dữ liệu: `DELETE /api/children/{id}/data`; liên kết cho trẻ: `POST /api/children/{id}/kid-link` → `{url}` (cùng định dạng với `/api/device/kid-link`).
 
 **Chống IDOR:** mọi hàm service nhận `owner_id` và lọc trong `WHERE`; không sở hữu → **404**.
 
 ### 3.6 Màn hình cho trẻ (vai trò `child-view`, chỉ đọc)
 
-Tray lấy `kid_token` từ local API → pywebview mở `/kid` → trang gọi `POST /api/kid/session {token}` → cookie child-view → `GET /api/kid/today | week | audit | privacy`. Cùng nguồn dữ liệu với báo cáo phụ huynh (NT5).
+Tray gọi local API `GET /kid-link` → service gọi `POST /api/device/kid-link` → server trả URL chứa **token một lần** (JWT `typ=kid_link`, `sub=child_id`, hạn 5 phút) → pywebview mở URL → trang gọi `POST /api/kid/session {token}` → cookie `ogk_kid` (JWT `typ=kid_session`, hạn 12 giờ, HttpOnly; Secure; SameSite=Lax) → `GET /api/kid/today | week | audit`. Không lưu token dài hạn nào; vai trò child-view chỉ đọc nên không cần CSRF. Cùng nguồn dữ liệu với báo cáo phụ huynh (NT5).
 
 ### 3.7 Local API (service lắng nghe `127.0.0.1:47600`)
 
@@ -406,7 +408,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 
 ### 6.4 Giao diện
 
-- **Phụ huynh:** đăng nhập; trẻ & thiết bị; mã ghép đôi; quota & nhóm; lịch 7×48 dạng lưới kéo chọn (điện thoại: từng ngày một); danh sách miền/app; yêu cầu của trẻ; báo cáo ngày/tuần; nhật ký; xuất CSV/PDF (reportlab ở server).
+- **Phụ huynh:** đăng nhập; trẻ & thiết bị; mã ghép đôi; quota & nhóm; lịch 7×48 dạng lưới kéo chọn (điện thoại: từng ngày một); danh sách miền/app; yêu cầu của trẻ; báo cáo ngày/tuần; nhật ký; xuất CSV.
 - **Trẻ (`/kid`):** chữ to, biểu tượng, câu ngắn cấp 1 — "Hôm nay em đã dùng gì", "Luật nào đã thay đổi", "Ứng dụng này ghi nhận gì về em". GSAP chỉ cho hiệu ứng nhẹ.
 - Responsive từ 360px.
 

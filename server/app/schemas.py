@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
 
 class LoginIn(BaseModel):
@@ -85,3 +85,14 @@ class EnrollIn(_Strict):
 
 class RefreshIn(_Strict):
     refresh_token: str
+
+
+class CommandIn(_Strict):
+    type: Literal["lock_now", "unlock", "add_minutes"]
+    minutes: Annotated[int, Field(ge=1, le=240)] | None = None
+
+    @model_validator(mode="after")
+    def _need_minutes(self):
+        if self.type == "add_minutes" and self.minutes is None:
+            raise ValueError("add_minutes cần số phút")
+        return self

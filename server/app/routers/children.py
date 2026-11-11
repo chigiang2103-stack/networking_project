@@ -7,7 +7,7 @@ from ..clock import utcnow
 from ..db import get_db
 from ..schemas import ChildIn, ChildPatch, PolicyPut
 from ..security.sessions_csrf import current_parent, current_parent_csrf
-from ..services import audit, children, policy
+from ..services import audit, children, enrollment, policy
 
 router = APIRouter(prefix="/api/children")
 
@@ -61,7 +61,7 @@ def get_policy(child_id: int, parent=Depends(current_parent), db: DbSession = De
 
 
 @router.put("/{child_id}/policy")
-def put_policy(child_id: int, body: PolicyPut, request: Request,
+async def put_policy(child_id: int, body: PolicyPut, request: Request,
                parent=Depends(current_parent_csrf), db: DbSession = Depends(get_db)):
     child = children.get_child(db, parent.id, child_id)
     old = policy.current(db, child_id)
@@ -72,4 +72,7 @@ def put_policy(child_id: int, body: PolicyPut, request: Request,
                  target=f"policy v{new.version}", ip=request.client.host if request.client else None,
                  old=json.loads(old.body_json), new=json.loads(new.body_json))
     db.commit()
+    for d in enrollment.list_devices(db, child.id):
+        if d.revoked_at is None:
+            await request.app.state.hub.send(d.id, {"type": "policy_changed", "version": new.version})
     return policy.as_out(new)

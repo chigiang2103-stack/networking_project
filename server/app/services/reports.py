@@ -1,0 +1,61 @@
+import builtins
+import csv
+import io
+import json
+from datetime import date, timedelta
+from typing import Literal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import models as m
+
+
+def summary(db: Session, child_id: int, range: Literal["day", "week"], today: date) -> dict:
+    first = today if range == "day" else today - timedelta(days=6)
+    usage = dict(db.execute(
+        select(m.DailyUsage.day, func.sum(m.DailyUsage.used_sec))
+        .where(m.DailyUsage.child_id == child_id, m.DailyUsage.day >= first,
+               m.DailyUsage.day <= today).group_by(m.DailyUsage.day)).all())
+    days = [{"day": (d := first + timedelta(days=i)).isoformat(), "used_sec": int(usage.get(d, 0))}
+            for i in builtins.range((today - first).days + 1)]  # `range` is shadowed by the param
+    # shortcut: UTC+7 cố định vì Việt Nam không có giờ mùa hè.
+    vn = func.date(m.Event.ts, "+7 hours")
+    in_range = [m.Event.child_id == child_id, vn >= first.isoformat(), vn <= today.isoformat()]
+    dur = func.sum(func.coalesce(m.Event.duration_sec, 0))
+    top_apps = db.execute(select(m.Event.subject, dur.label("d")).where(*in_range, m.Event.type == "app_stop")
+                          .group_by(m.Event.subject).order_by(dur.desc(), m.Event.subject).limit(10)).all()
+    cnt = func.count()
+    top_domains = db.execute(select(m.Event.subject, cnt.label("c")).where(*in_range, m.Event.type == "domain_query")
+                             .group_by(m.Event.subject).order_by(cnt.desc(), m.Event.subject).limit(10)).all()
+    blocked = {t: db.scalar(select(func.count()).where(*in_range, m.Event.type == t))
+               for t in ("blocked_app", "blocked_domain")}
+    pending = db.scalar(select(func.count()).where(m.KidRequest.child_id == child_id,
+                                                   m.KidRequest.status == "pending"))
+    return {"range": range, "days": days,
+            "top_apps": [{"subject": s, "duration_sec": int(d)} for s, d in top_apps],
+            "top_domains": [{"subject": s, "count": c} for s, c in top_domains],
+            "blocked": {"apps": blocked["blocked_app"], "domains": blocked["blocked_domain"]},
+            "pending_requests": pending}
+
+
+def to_csv(s: dict) -> str:
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(["ngay", "phut_su_dung"])
+    w.writerows([d["day"], round(d["used_sec"] / 60)] for d in s["days"])
+    w.writerow([])
+    w.writerow(["ung_dung", "phut"])
+    w.writerows([a["subject"], round(a["duration_sec"] / 60)] for a in s["top_apps"])
+    w.writerow([])
+    w.writerow(["ten_mien", "so_lan"])
+    w.writerows([d["subject"], d["count"]] for d in s["top_domains"])
+    return "﻿" + out.getvalue()
+
+
+def audit_out(rows, page: int, has_more: bool) -> dict:
+    load = lambda j: json.loads(j) if j else None  # noqa: E731
+    return {"items": [{"ts": r.ts.strftime("%Y-%m-%dT%H:%M:%SZ"), "actor": r.actor, "ip": r.ip,
+                       "action": r.action, "target": r.target, "old": load(r.old_json),
+                       "new": load(r.new_json)} for r in rows],
+            "page": page, "has_more": has_more}

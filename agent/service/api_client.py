@@ -1,10 +1,8 @@
 """HTTPS client to the OGK server: lab-CA-only trust + SPKI pin + token refresh."""
 import asyncio
 import hashlib
-import socket
 import ssl
 from datetime import datetime
-from urllib.parse import urlparse
 
 import httpx
 from cryptography import x509
@@ -24,10 +22,40 @@ class ApiError(Exception):
         self.status = status
 
 
-def build_ssl_context(ca_file: str) -> ssl.SSLContext:
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # no system store: only the lab CA is trusted
+class _PinMixin:
+    def _check_pin(self) -> None:
+        pin = getattr(self.context, "pin", None)
+        if pin is None:
+            return
+        der = self.getpeercert(binary_form=True)
+        if not der or spki_sha256_of(der) != pin.lower():
+            raise ssl.SSLError("chứng chỉ máy chủ không khớp mã ghim")
+
+    def do_handshake(self, *a, **k):
+        super().do_handshake(*a, **k)
+        self._check_pin()  # on the very connection that will carry data, before any byte is sent
+
+
+class _PinnedSock(_PinMixin, ssl.SSLSocket):
+    pass
+
+
+class _PinnedObj(_PinMixin, ssl.SSLObject):
+    pass
+
+
+class PinnedContext(ssl.SSLContext):
+    """Lab-CA-only TLS context that also requires the server SPKI to match `pin` in every handshake."""
+    pin: str | None = None
+    sslsocket_class = property(lambda self: _PinnedSock)
+    sslobject_class = property(lambda self: _PinnedObj)
+
+
+def build_ssl_context(ca_file: str, pin: str | None = None) -> ssl.SSLContext:
+    ctx = PinnedContext(ssl.PROTOCOL_TLS_CLIENT)  # no system store: only the lab CA is trusted
     ctx.load_verify_locations(cafile=ca_file)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.pin = pin.lower() if pin else None
     return ctx
 
 
@@ -47,14 +75,14 @@ class ApiClient:
         self.config, self.store = config, store
         self.access: str | None = None
         self.revoked = False
-        self._pin_ok = False
         self._lock = asyncio.Lock()
         if client is None:
-            self._ctx = build_ssl_context(config.ca_file)
-            self._client = httpx.AsyncClient(base_url=config.server_url, verify=self._ctx, timeout=10)
-            self._pin_check = pin_check or self._tls_pin_check
-        else:  # injected client (tests): no real socket to pin unless a check is given
-            self._ctx, self._client, self._pin_check = None, client, pin_check
+            self._ctx = build_ssl_context(config.ca_file, config.spki_sha256)
+            self._client = httpx.AsyncClient(base_url=config.server_url, verify=self._ctx, timeout=10,
+                                             trust_env=False)
+        else:  # injected client (tests) brings its own transport
+            self._ctx, self._client = None, client
+        self._pin_check = pin_check  # optional extra hook for tests
 
     @property
     def ssl_context(self):
@@ -63,30 +91,19 @@ class ApiClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    def _fetch_peer_spki(self) -> str:
-        u = urlparse(self.config.server_url)
-        with socket.create_connection((u.hostname, u.port or 443), timeout=5) as raw:
-            with self._ctx.wrap_socket(raw, server_hostname=u.hostname) as tls:
-                return spki_sha256_of(tls.getpeercert(binary_form=True))
-
-    async def _tls_pin_check(self) -> None:
-        got = await asyncio.to_thread(self._fetch_peer_spki)
-        if got.lower() != self.config.spki_sha256.lower():
-            raise PinMismatch("chứng chỉ máy chủ không khớp mã ghim")
-
     async def ensure_pin(self) -> None:
-        """Verify the pin before the first request of each connection (re-armed on transport errors)."""
-        if not self._pin_ok and self._pin_check is not None:
+        """The pin itself is enforced inside every TLS handshake (PinnedContext); this only runs a test hook."""
+        if self._pin_check is not None:
             await self._pin_check()
-        self._pin_ok = True
 
     async def _send(self, method: str, path: str, body=None, auth=True) -> httpx.Response:
         await self.ensure_pin()
         headers = {"Authorization": f"Bearer {self.access}"} if auth and self.access else {}
         try:
             return await self._client.request(method, path, json=body, headers=headers)
-        except httpx.TransportError:
-            self._pin_ok = False
+        except httpx.TransportError as e:
+            if "mã ghim" in str(e):
+                raise PinMismatch(str(e)) from e
             raise
 
     async def refresh(self) -> bool:

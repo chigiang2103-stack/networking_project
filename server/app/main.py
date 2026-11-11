@@ -5,7 +5,7 @@ from .clock import utcnow
 from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
-from .routers import auth
+from .routers import auth, children
 from .security.ratelimit import TokenBucket
 
 
@@ -16,6 +16,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.SessionLocal = make_sessionmaker(settings.db_url)
     app.state.auth_bucket = TokenBucket(10, 60)
     app.include_router(auth.router)
+    app.include_router(children.router)
 
     @app.exception_handler(NotFound)
     async def _nf(_: Request, __: NotFound):

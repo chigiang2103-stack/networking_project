@@ -59,14 +59,27 @@ def poll_notices(client: LocalClient) -> list[dict] | None:
         return None
 
 
-def should_promote(exe_path: str, initial_tooltip: str | None) -> bool:
-    """Khóa NotifyIconSettings nào là biểu tượng của tray OGK. ExecutablePath có thể bắt đầu
-    bằng GUID thư mục đã biết thay vì ổ đĩa, nên chỉ so tên file; tooltip lọc thêm nếu có."""
-    return (exe_path.lower().endswith("\\pythonw.exe")
-            and (not initial_tooltip or initial_tooltip.startswith(M.APP_NAME)))
+def should_promote(exe_path, initial_tooltip, own_exe: str = "") -> bool:
+    """Khóa NotifyIconSettings nào là biểu tượng của tray OGK.
+
+    Giá trị registry do chương trình khác ghi có thể không phải chuỗi → False. Tooltip phải
+    bắt đầu bằng "OGK" (không bao giờ nâng mục có tooltip rỗng). ExecutablePath so khớp đúng
+    với exe của chính tray; Windows có thể ghi nó dạng "{GUID thư mục đã biết}\\Python311\\pythonw.exe",
+    khi đó so phần đuôi sau GUID. Không biết exe của mình thì chỉ so tên file pythonw.exe."""
+    if not (isinstance(exe_path, str) and isinstance(initial_tooltip, str)
+            and initial_tooltip.startswith(M.APP_NAME)):
+        return False
+    exe = exe_path.lower()
+    own = own_exe.lower() if isinstance(own_exe, str) else ""
+    if not own:
+        return exe.endswith("\\pythonw.exe")
+    if exe.startswith("{") and "}" in exe:
+        tail = exe.split("}", 1)[1]
+        return tail.startswith("\\") and len(tail) > 1 and own.endswith(tail)
+    return exe == own
 
 
-def promote_icon() -> bool:
+def promote_icon(own_exe: str = sys.executable) -> bool:
     """NT1 trên Windows 11: tự đặt IsPromoted=1 để biểu tượng không bị giấu sau mũi tên ^.
     Khóa HKCU này của chính người dùng đang chạy tray; khóa chỉ có sau khi biểu tượng hiện lần đầu."""
     import winreg
@@ -83,10 +96,20 @@ def promote_icon() -> bool:
                     tip = winreg.QueryValueEx(k, "InitialTooltip")[0]
                 except OSError:
                     tip = None
-                if should_promote(exe, tip):
+                if should_promote(exe, tip, own_exe):
                     winreg.SetValueEx(k, "IsPromoted", 0, winreg.REG_DWORD, 1)
                     found = True
     return found
+
+
+def try_promote(promote=promote_icon, log_errors: bool = True) -> bool:
+    """Gọi từ vòng lặp status: tính năng phụ này KHÔNG được làm chết luồng đếm giờ."""
+    try:
+        return bool(promote())
+    except Exception:
+        if log_errors:
+            log.warning("cannot promote tray icon (NotifyIconSettings)", exc_info=True)
+        return False
 
 
 def make_image():
@@ -137,11 +160,7 @@ class Tray:
         while True:
             if not promoted and tries < 60:  # best-effort trong ~5 phút đầu
                 tries += 1
-                try:
-                    promoted = promote_icon()
-                except OSError:
-                    if tries == 1:
-                        log.warning("cannot promote tray icon (NotifyIconSettings)", exc_info=True)
+                promoted = try_promote(log_errors=tries == 1)
             try:
                 idle = get_idle_sec()
             except OSError:

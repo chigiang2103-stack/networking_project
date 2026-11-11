@@ -5,7 +5,12 @@ Tài liệu này khai báo trung thực việc dùng AI theo yêu cầu của đ
 ## 1. Công cụ
 
 - **Claude Code** (Anthropic), dùng trong phiên làm việc ngày **11/11/2026**.
-- Tên/phiên bản mô hình cụ thể: `[NHÓM ĐIỀN: lấy từ dòng Co-Authored-By trong lịch sử commit (git log) và ghi đúng như thấy; không đoán]`.
+- Mô hình đã dùng trong phiên (do phiên điều phối ghi lại, không phải suy đoán):
+  - **Claude Opus 5.5**: phân tích đề bài, hỏi đáp chốt kiến trúc, viết spec và kế hoạch server; về sau viết lớp Windows của agent (`ogk_win`, `win_service.py`, tray, script cài đặt), một lượt sửa `Netguard.restore()`, và lượt review toàn bộ cuối cùng.
+  - **Claude Fable 5.2**: phiên điều phối (chia việc cho các subagent, viết bản giao việc, đọc kết quả review, ra quyết định khi có xung đột).
+  - **Claude Sonnet 5.5**: sinh mã server, lõi agent, logic service của agent, dashboard, test tích hợp, script đo, bản nháp tài liệu; và các lượt review từng phần.
+  - **Claude Haiku 5.5**: các lượt kiểm tra lại (re-review) phạm vi hẹp sau khi sửa lỗi.
+- **Lưu ý về lịch sử commit:** khoảng 25 commit đầu của các subagent ghi dòng `Co-Authored-By: Claude Fable 5.2` theo một quy tắc chung đặt sai lúc đầu, dù mã do Sonnet 5.5 hoặc Opus 5.5 sinh ra. Các commit sau ghi đúng mô hình. Bảng trên là nguồn chính xác; không dùng dòng `Co-Authored-By` của các commit đầu để suy ra mô hình.
 
 ## 2. AI đã được dùng cho việc gì
 

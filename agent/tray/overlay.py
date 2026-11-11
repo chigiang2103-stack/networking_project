@@ -1,15 +1,28 @@
 """Cửa sổ tkinter của tray, chạy trên một luồng riêng; mọi yêu cầu đến qua hàng đợi
 `(loại, dữ liệu)` để chỉ luồng này chạm vào tkinter."""
+import logging
 import queue
 import threading
-import tkinter as tk
+
+try:
+    import tkinter as tk
+except ImportError:  # Python không kèm Tk (ví dụ máy dev); chỉ phần thuần dùng được
+    tk = None
 
 from tray import messages as M
 from tray.client import LocalApiError
 
+log = logging.getLogger("ogk.tray.overlay")
+
 TITLE_FONT = ("Segoe UI", 14, "bold")
 BODY_FONT = ("Segoe UI", 12)
 PAD = {"padx": 16, "pady": 8}
+
+
+def grace_should_close(left_sec: int, seen_grace: bool, state: str | None) -> bool:
+    """Đóng khi hết đếm ngược, hoặc khi service đã vào ân hạn rồi quay về "ok" (được thêm giờ).
+    Phải thấy "grace" trước: status chỉ cập nhật mỗi 5s nên lúc mở cửa sổ có thể vẫn còn "ok"."""
+    return left_sec <= 0 or (seen_grace and state == "ok")
 
 
 class Overlay:
@@ -20,7 +33,12 @@ class Overlay:
         self.grace_win = None
 
     def run(self) -> None:
-        self.root = tk.Tk()
+        try:
+            self.root = tk.Tk()
+        except Exception:
+            # Không có overlay thì tray vẫn chạy (biểu tượng + toast), nhưng phải để lại dấu vết.
+            log.exception("tkinter unavailable; overlay windows disabled")
+            return
         self.root.withdraw()
         self.root.after(200, self._pump)
         self.root.mainloop()
@@ -32,7 +50,7 @@ class Overlay:
                 try:
                     getattr(self, "_on_" + kind)(payload)
                 except Exception:  # một cửa sổ hỏng không được làm chết tray
-                    pass
+                    log.exception("overlay %s failed", kind)
         except queue.Empty:
             pass
         self.root.after(200, self._pump)
@@ -110,6 +128,7 @@ class Overlay:
         if self.grace_win is not None and self.grace_win.winfo_exists():
             return
         left = [(self.get_status() or {}).get("grace_left_sec") or 60]
+        seen_grace = [False]
         w = self.grace_win = self._window(M.GRACE_TITLE)
         w.geometry(f"+{w.winfo_screenwidth() - 420}+{w.winfo_screenheight() - 260}")
         tk.Label(w, text=M.GRACE_TEXT, font=TITLE_FONT, wraplength=360).pack(**PAD)
@@ -121,7 +140,9 @@ class Overlay:
         def tick():
             if not w.winfo_exists():
                 return
-            if left[0] <= 0:
+            state = (self.get_status() or {}).get("state")
+            seen_grace[0] = seen_grace[0] or state == "grace"
+            if grace_should_close(left[0], seen_grace[0], state):
                 w.destroy()
                 return
             label.config(text=M.GRACE_LEFT.format(sec=left[0]))

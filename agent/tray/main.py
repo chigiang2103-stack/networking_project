@@ -3,6 +3,7 @@
     pythonw -m tray.main      (service khởi chạy tự động; thư mục làm việc = thư mục agent)
 """
 import ctypes
+import logging
 import os
 import queue
 import subprocess
@@ -17,6 +18,10 @@ AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TICK_SEC = 5
 TOAST_KINDS = {"quota_warning", "locked", "fallback", "info"}
 ERROR_ALREADY_EXISTS = 183
+NOTIFY_SETTINGS = r"Control Panel\NotifyIconSettings"
+LOG_PATH = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OGK", "tray.log")
+
+log = logging.getLogger("ogk.tray")
 
 
 def idle_seconds(tick_ms: int, last_input_ms: int) -> float:
@@ -54,6 +59,36 @@ def poll_notices(client: LocalClient) -> list[dict] | None:
         return None
 
 
+def should_promote(exe_path: str, initial_tooltip: str | None) -> bool:
+    """Khóa NotifyIconSettings nào là biểu tượng của tray OGK. ExecutablePath có thể bắt đầu
+    bằng GUID thư mục đã biết thay vì ổ đĩa, nên chỉ so tên file; tooltip lọc thêm nếu có."""
+    return (exe_path.lower().endswith("\\pythonw.exe")
+            and (not initial_tooltip or initial_tooltip.startswith(M.APP_NAME)))
+
+
+def promote_icon() -> bool:
+    """NT1 trên Windows 11: tự đặt IsPromoted=1 để biểu tượng không bị giấu sau mũi tên ^.
+    Khóa HKCU này của chính người dùng đang chạy tray; khóa chỉ có sau khi biểu tượng hiện lần đầu."""
+    import winreg
+    found = False
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, NOTIFY_SETTINGS) as root:
+        for i in range(winreg.QueryInfoKey(root)[0]):
+            with winreg.OpenKey(root, winreg.EnumKey(root, i), 0,
+                                winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+                try:
+                    exe = winreg.QueryValueEx(k, "ExecutablePath")[0]
+                except OSError:
+                    continue
+                try:
+                    tip = winreg.QueryValueEx(k, "InitialTooltip")[0]
+                except OSError:
+                    tip = None
+                if should_promote(exe, tip):
+                    winreg.SetValueEx(k, "IsPromoted", 0, winreg.REG_DWORD, 1)
+                    found = True
+    return found
+
+
 def make_image():
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
@@ -87,7 +122,8 @@ class Tray:
             Item(M.MENU_ABOUT, lambda: self.overlay_q.put(("about", None)), default=True),
             Item(M.MENU_UNINSTALL, lambda: self.overlay_q.put(("uninstall", None))),
         )
-        self.icon = pystray.Icon("OGK", make_image(), M.RECONNECTING, menu)
+        # Tooltip ban đầu bắt đầu bằng "OGK" để promote_icon nhận ra khóa NotifyIconSettings.
+        self.icon = pystray.Icon("OGK", make_image(), M.tooltip(None), menu)
         self.icon.run(setup=self._setup)
 
     def _setup(self, icon) -> None:
@@ -97,7 +133,15 @@ class Tray:
         threading.Thread(target=self._notice_loop, daemon=True).start()
 
     def _status_loop(self) -> None:
+        promoted, tries = False, 0
         while True:
+            if not promoted and tries < 60:  # best-effort trong ~5 phút đầu
+                tries += 1
+                try:
+                    promoted = promote_icon()
+                except OSError:
+                    if tries == 1:
+                        log.warning("cannot promote tray icon (NotifyIconSettings)", exc_info=True)
             try:
                 idle = get_idle_sec()
             except OSError:
@@ -138,6 +182,12 @@ def _single_instance() -> bool:
 
 
 def main() -> None:
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        logging.basicConfig(filename=LOG_PATH, level=logging.WARNING,
+                            format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    except OSError:
+        pass  # pythonw không có console; thiếu log không được làm tray không chạy
     if not _single_instance():
         return
     Tray().run()

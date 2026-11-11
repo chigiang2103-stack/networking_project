@@ -5,6 +5,8 @@ from .clock import utcnow
 from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
+from .routers import auth
+from .security.ratelimit import TokenBucket
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -12,6 +14,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="OGK Server")
     app.state.settings = settings
     app.state.SessionLocal = make_sessionmaker(settings.db_url)
+    app.state.auth_bucket = TokenBucket(10, 60)
+    app.include_router(auth.router)
 
     @app.exception_handler(NotFound)
     async def _nf(_: Request, __: NotFound):

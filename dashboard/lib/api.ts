@@ -13,7 +13,6 @@ export const setCsrf = (t: string | null) => {
 }
 
 const MESSAGES: Record<number, string> = {
-  409: "Chính sách vừa được sửa ở nơi khác, hãy tải lại",
   423: "Tài khoản tạm khóa 15 phút",
   429: "Thao tác quá nhanh, hãy thử lại sau ít phút",
 }
@@ -25,7 +24,7 @@ function detailOf(body: unknown): string {
   return ""
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase()
   const headers = new Headers(init.headers)
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
@@ -52,6 +51,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
+    if (res.status === 403 && !retried && method !== "GET" && /csrf/i.test(detailOf(body))) {
+      csrf = null // stale token: refetch from /api/auth/me once and retry
+      return api<T>(path, init, true)
+    }
     const fallback = res.status === 401 && path.startsWith("/api/auth/login") ? "Sai email hoặc mật khẩu" : res.status === 404 ? "Không tìm thấy" : "Có lỗi xảy ra, hãy thử lại"
     throw new ApiError(res.status, MESSAGES[res.status] ?? (detailOf(body) || fallback))
   }

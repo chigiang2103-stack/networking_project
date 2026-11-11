@@ -68,7 +68,7 @@ export default function ChildrenPage() {
           <form onSubmit={add} className="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="nick">Biệt danh</Label>
-              <Input id="nick" required maxLength={64} value={nickname} onChange={(e) => setNickname(e.target.value)} className="h-11" />
+              <Input id="nick" required maxLength={40} value={nickname} onChange={(e) => setNickname(e.target.value)} className="h-11" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="year">Năm sinh</Label>

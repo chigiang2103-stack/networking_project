@@ -1,6 +1,9 @@
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field,
+                      StringConstraints, model_validator)
 
 
 class LoginIn(BaseModel):
@@ -96,3 +99,46 @@ class CommandIn(_Strict):
         if self.type == "add_minutes" and self.minutes is None:
             raise ValueError("add_minutes cần số phút")
         return self
+
+
+# ---- device API ----
+def _naive_utc(v: datetime) -> datetime:
+    # Aware input is converted to UTC; naive input is taken to be UTC already.
+    return v.astimezone(timezone.utc).replace(tzinfo=None) if v.tzinfo else v
+
+
+NaiveUtc = Annotated[datetime, AfterValidator(_naive_utc)]
+EventType = Literal["app_start", "app_stop", "domain_query", "blocked_app", "blocked_domain",
+                    "quota_warning", "locked", "unlock_request", "override_granted"]
+
+
+class HeartbeatIn(_Strict):
+    policy_version: int
+    day: date
+    used_today_sec: Annotated[int, Field(ge=0, le=86400)]
+    state: Literal["active", "idle", "locked"]
+    wall_time: NaiveUtc
+    queue_len: Annotated[int, Field(ge=0)]
+
+
+class EventIn(_Strict):
+    idem_key: UUID
+    ts: NaiveUtc
+    type: EventType
+    subject: Annotated[str, StringConstraints(min_length=1, max_length=253, pattern=r"^[^/:]+$")]
+    duration_sec: Annotated[int, Field(ge=0)] | None = None
+    policy_id: int | None = None
+
+
+class EventBatch(_Strict):
+    events: Annotated[list[EventIn], Field(max_length=100)]
+
+
+class DeviceAuditIn(_Strict):
+    action: Literal["clock_tamper", "policy_fallback", "tray_missing", "safe_mode_boot",
+                    "dns_reset"]
+    detail: dict
+
+
+class UninstallIn(_Strict):
+    parent_password: str

@@ -4,6 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app import models  # noqa: F401  (register tables)
+from app.db import Base
 from app.main import create_app
 
 
@@ -21,7 +23,9 @@ def settings():
 
 @pytest.fixture
 def app(settings):
-    return create_app(settings)
+    app = create_app(settings)
+    Base.metadata.create_all(app.state.SessionLocal.kw["bind"])
+    return app
 
 
 @pytest.fixture

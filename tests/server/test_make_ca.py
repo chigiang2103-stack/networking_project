@@ -30,3 +30,39 @@ def test_make_ca_chain_san_and_pin(tmp_path):
     assert (srv.not_valid_after_utc - srv.not_valid_before_utc).days == 365
     for k in ("ca.key", "server.key"):
         assert stat.S_IMODE((tmp_path / k).stat().st_mode) == 0o600
+
+
+def test_strict_tls_client_accepts_generated_chain(tmp_path):
+    import socket
+    import ssl
+    import threading
+
+    make_ca.build(tmp_path, "127.0.0.1")
+    sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    sctx.load_cert_chain(tmp_path / "server.pem", tmp_path / "server.key")
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen(1)
+    lsock.settimeout(5)
+    port = lsock.getsockname()[1]
+
+    def serve():
+        try:
+            conn, _ = lsock.accept()
+            conn.settimeout(5)
+            with sctx.wrap_socket(conn, server_side=True) as t:
+                t.recv(1)
+        except Exception:
+            pass
+
+    th = threading.Thread(target=serve, daemon=True)
+    th.start()
+    try:
+        cctx = ssl.create_default_context(cafile=str(tmp_path / "ca.pem"))  # strict defaults
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+            with cctx.wrap_socket(raw, server_hostname="ogk.lab") as tls:
+                assert tls.version() in ("TLSv1.2", "TLSv1.3")
+                tls.send(b"x")
+    finally:
+        lsock.close()
+        th.join(5)

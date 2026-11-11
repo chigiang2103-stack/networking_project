@@ -239,3 +239,20 @@ def test_schedule_warning_repeats_after_other_lock(env, adapter, fc, notices):
     enf.policy._default["schedule"] = ["0" * 48] * 7
     run(enf, fc, 1)
     assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+
+
+def test_sha_rule_arriving_later_catches_renamed_running_exe(env, adapter, store, fc, notices):
+    import hashlib
+    exe = adapter.data_dir() + "/game.exe"
+    open(exe, "wb").write(b"forbidden-bytes")
+    sha = hashlib.sha256(b"forbidden-bytes").hexdigest()
+    enf, *_ = env()  # no sha256 rules yet
+    adapter.add_proc(30, "notepad.exe", exe=exe)
+    run(enf, fc, 2)
+    assert adapter.killed == []
+    enf.policy._body = {**enf.policy._default, "version": 6, "issued_at": "2026-11-11T03:00:00Z",
+                        "author": "x", "apps": {"block": [{"name": "other.exe", "sha256": sha}],
+                                                "allow": [], "group_of": {}}}
+    run(enf, fc, 3)
+    assert 30 in adapter.killed and "blocked_app" in types(store)
+    assert any(n["kind"] == "blocked_app" for n in notices.drain())

@@ -88,3 +88,16 @@ def test_busy_dns_port_leaves_dns_untouched(adapter, tmp_path):
     blocker.close()
     assert seen["dns"] == {"Wi-Fi": ["192.0.2.53"]}
     assert not [c for c in adapter.calls if c[0] == "set_dns"]
+
+
+def test_firewall_failure_restores_dns(adapter, tmp_path):
+    _enrolled(adapter, tmp_path)
+
+    def boom(exe):
+        raise OSError("firewall")
+    adapter.ensure_firewall = boom
+    rt = AgentRuntime(adapter, cfg(adapter, tmp_path), sync_interval=0.05, tray_interval=0.05)
+    seen = {}
+    drive(rt, lambda: seen.update(dns=dict(adapter.dns)))
+    assert seen["dns"] == {"Wi-Fi": ["192.0.2.53"]}  # restored right away, not left on 127.0.0.1
+    assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]}

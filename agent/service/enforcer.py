@@ -137,6 +137,10 @@ class Enforcer:
                                                 "started": False, "key": key}
                     self._evaluate(p.pid, ent, policy)
                 elif reeval or (ent["key"] and ent["key"] in self._hash_cache and not ent.get("hashed")):
+                    if hashing and ent["key"] is None:  # first seen when no rule needed a hash
+                        ent["key"] = self._hash_key(p)
+                        if ent["key"]:
+                            self._request_hash(ent["key"])
                     ent["hashed"] = bool(ent["key"] in self._hash_cache)
                     self._evaluate(p.pid, ent, policy)
                 if ent["blocked"]:

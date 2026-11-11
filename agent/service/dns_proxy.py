@@ -153,6 +153,8 @@ class DnsProxy:
         dom = registrable_domain(qname)
         now = self._mono()
         if now - self._blocked_at.get(dom, -1e18) >= NOTICE_GAP_SEC:  # browsers retry many times a second
+            if len(self._blocked_at) > 1000:
+                self._blocked_at = {d: t for d, t in self._blocked_at.items() if now - t < NOTICE_GAP_SEC}
             self._blocked_at[dom] = now
             self.events.record("blocked_domain", dom)
         label = CATEGORY_LABELS.get(d.category, None)

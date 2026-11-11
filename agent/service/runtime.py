@@ -133,11 +133,12 @@ class AgentRuntime:
                     await dns.start()
                     netguard.apply()
                     tasks.append(asyncio.create_task(netguard.watchdog(self.wd_interval)))
-                except (NetguardError, OSError) as e:
+                except Exception as e:
                     log.error("DNS control not started: %s", e)
                     notices.push("info", "Chưa bật được lọc tên miền", "Máy chưa bật được bộ lọc trang web.")
+                    await self._safe(asyncio.to_thread(netguard.restore))  # apply() may have switched DNS already
                     if dns:
-                        await self._safe(dns.stop())
+                        await self._safe(dns.stop())  # only after DNS points back at the real servers
                     dns = netguard = None
                 tasks += [asyncio.create_task(enf.run(self.enf_interval)),
                           asyncio.create_task(sync.run()), asyncio.create_task(ws.run())]

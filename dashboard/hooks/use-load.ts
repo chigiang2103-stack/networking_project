@@ -1,25 +1,33 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { errText } from "@/lib/api"
 
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+type Res<T> = { key: string; data: T | null; error: string | null }
+
+/** deps must be primitives (they form the cache key). Keeps the previous data while reloading. */
+export function useLoad<T>(fn: () => Promise<T>, deps: (string | number)[]) {
   const [tick, setTick] = useState(0)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const run = useCallback(fn, deps)
+  const [res, setRes] = useState<Res<T> | null>(null)
+  const key = `${deps.join("|")}#${tick}`
+  const fnRef = useRef(fn)
+  useEffect(() => {
+    fnRef.current = fn
+  })
   useEffect(() => {
     let alive = true
-    setLoading(true)
-    run().then(
-      (d) => alive && (setData(d), setError(null), setLoading(false)),
-      (e) => alive && (setError(errText(e)), setLoading(false)),
+    fnRef.current().then(
+      (data) => alive && setRes({ key, data, error: null }),
+      (e) => alive && setRes((p) => ({ key, data: p?.data ?? null, error: errText(e) })),
     )
     return () => {
       alive = false
     }
-  }, [run, tick])
-  return { data, error, loading, reload: () => setTick((t) => t + 1), setData }
+  }, [key])
+  return {
+    data: res?.data ?? null,
+    error: res && res.key === key ? res.error : null,
+    loading: !res || res.key !== key,
+    reload: () => setTick((t) => t + 1),
+  }
 }

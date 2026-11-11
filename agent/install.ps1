@@ -129,41 +129,67 @@ Write-Host '  - Con xem được dữ liệu của mình ("Hôm nay em đã dùn
 Write-Host '  - Hãy nói chuyện với con trước khi bật OGK.'
 Write-Host ''
 if (-not $EnrollCode) { $EnrollCode = (Read-Host 'Nhập mã ghép đôi lấy từ trang phụ huynh (ví dụ ABCD-1234)').Trim() }
+$Enrolled = $false
 Push-Location $InstallDir
 try {
     & $PyExe -m service.win_service enroll --code $EnrollCode
-    if ($LASTEXITCODE -ne 0) {
+    $Enrolled = ($LASTEXITCODE -eq 0)
+    if (-not $Enrolled) {
         Write-Host '  Chưa ghép đôi được (mã sai/hết hạn hoặc chưa tới được máy chủ).' -ForegroundColor Yellow
         Write-Host "  Làm lại sau: cd '$InstallDir'; & '$PyExe' -m service.win_service enroll --code <MÃ>"
+        Write-Host '  rồi chạy: Restart-Service OGKAgent'
     } else { Info 'Đã ghép đôi.' }
 } finally { Pop-Location }
 
 # ---------------------------------------------------------------- 6
 Step 6 'Khởi động OGK'
 function Fail-Service([string]$why) {
-    # Service có thể đã kịp chiếm DNS (127.0.0.1) rồi mới chết; khi đó không còn gì khôi phục
-    # DNS. Vì vậy luôn: tắt service (để Recovery không bật lại), dừng nó, rồi tự trả mạng về như cũ.
-    sc.exe config $Svc start= disabled | Out-Null
-    Stop-Service -Name $Svc -Force -ErrorAction SilentlyContinue
+    # Service có thể đã kịp chiếm DNS (127.0.0.1) rồi mới chết; khi đó không còn gì khôi phục DNS.
+    # uninstall.ps1 -NetworkOnly: tắt service (Recovery không bật lại), chờ tiến trình thoát hẳn
+    # (tối đa 30 giây), trả mạng về như cũ rồi KIỂM TRA LẠI; mã thoát 0 chỉ khi mọi thứ đã về như cũ.
     Write-Host ''
     Write-Host "LỖI: service OGKAgent $why." -ForegroundColor Red
-    Write-Host '  Đang trả mạng của máy về như trước khi cài...'
-    $netOk = $false
+    Write-Host '  Đang tắt service và trả mạng của máy về như trước khi cài...'
+    $global:LASTEXITCODE = -1
+    $left = @()
     try {
-        & (Join-Path $InstallDir 'uninstall.ps1') -NetworkOnly
-        $netOk = ($LASTEXITCODE -eq 0)
-    } catch { Write-Host "  $($_.Exception.Message)" }
-    Write-Host ''
-    Write-Host '  - Service OGKAgent đã được TẮT (Disabled), không tự chạy lại.'
-    if ($netOk) {
-        Write-Host '  - Mạng đã trở lại như cũ: card trỏ DNS vào 127.0.0.1 đã về tự động (DHCP),'
-        Write-Host '    đã xóa luật tường lửa OGK-* và policy DoH của trình duyệt. Internet dùng bình thường.'
-    } else {
-        Write-Host '  - CHƯA trả được mạng về như cũ. Hãy chạy ngay (quyền quản trị):' -ForegroundColor Yellow
-        Write-Host "    & '$InstallDir\uninstall.ps1'"
+        $left = @(& (Join-Path $InstallDir 'uninstall.ps1') -NetworkOnly)
+        $code = $global:LASTEXITCODE
+    } catch {
+        Write-Host "  $($_.Exception.Message)"
+        $code = -1
     }
-    Write-Host '  - Xem lý do: Event Viewer > Windows Logs > Application, lọc nguồn "Python Service" và "OGKAgent";'
-    Write-Host "    hoặc chạy: cd '$InstallDir'; & '$PyExe' -m service.win_service debug"
+    Write-Host ''
+    if ($code -eq 0 -and $left.Count -eq 0) {
+        Write-Host '  - Service OGKAgent đã được TẮT (Disabled) và đã dừng.'
+        Write-Host '  - Mạng đã trở lại như cũ: không còn card nào trỏ DNS vào 127.0.0.1, không còn luật tường lửa'
+        Write-Host '    OGK-*, không còn policy DoH của OGK. Internet dùng bình thường.'
+    } else {
+        Write-Host '  CHƯA trả được mạng về như cũ hoàn toàn. Máy có thể chưa vào được Internet.' -ForegroundColor Yellow
+        if ($code -eq 2 -and -not @($left | Where-Object { $_ -like 'service:*' }).Count) {
+            Write-Host '  - Service OGKAgent đã được TẮT (Disabled) và đã dừng.'
+        }
+        $cards = @($left | Where-Object { $_ -like 'card:*' } | ForEach-Object { $_.Substring(5) })
+        $rules = @($left | Where-Object { $_ -like 'rule:*' } | ForEach-Object { $_.Substring(5) })
+        if ($code -ne 0 -and $code -ne 2) {
+            Write-Host '  Không chạy được bước khôi phục; hãy làm cả hai việc dưới đây.'
+        }
+        if ($cards.Count) { Write-Host "  Card còn trỏ DNS vào 127.0.0.1: $($cards -join ', ')" }
+        if ($rules.Count) { Write-Host "  Luật tường lửa còn lại: $($rules -join ', ')" }
+        if ($left -contains 'service:running') {
+            Write-Host '  Tiến trình service vẫn chạy: khởi động lại máy, rồi làm các bước dưới đây.'
+        }
+        if ($left -contains 'service:enabled') {
+            Write-Host "  Service chưa bị tắt: chạy  sc.exe config $Svc start= disabled"
+        }
+        Write-Host '  Sửa tay (quyền quản trị):'
+        Write-Host '   1. Settings > Network & internet > (từng card ở trên, hoặc mọi card nếu không có tên) >'
+        Write-Host '      DNS server assignment > Edit > chọn Automatic (DHCP). Card đang tắt thì bật lên trước.'
+        Write-Host "   2. PowerShell 'Run as administrator':  Remove-NetFirewallRule -DisplayName 'OGK-*'"
+        Write-Host "   (hoặc chạy cả bộ gỡ: & '$InstallDir\uninstall.ps1')"
+    }
+    Write-Host '  - Xem lý do service lỗi: Event Viewer > Windows Logs > Application, lọc nguồn "Python Service" và'
+    Write-Host "    'OGKAgent'; hoặc chạy: cd '$InstallDir'; & '$PyExe' -m service.win_service debug"
     Write-Host "  - Sửa xong chạy lại install.ps1 (tự bật lại service), hoặc gỡ hẳn bằng '$InstallDir\uninstall.ps1'."
     exit 1
 }
@@ -174,9 +200,15 @@ if ((Get-Service -Name $Svc).Status -ne 'Running') { Fail-Service 'dừng ngay s
 Info 'OGKAgent đang chạy.'
 Write-Host ''
 Write-Host 'KIỂM TRA NHANH:' -ForegroundColor Green
-Write-Host '  1. nslookup example.com   -> dòng "Address:" của Server phải là 127.0.0.1 (đợi ~10 giây sau khi khởi động).'
+if ($Enrolled) {
+    Write-Host '  1. nslookup example.com   -> dòng "Address:" của Server phải là 127.0.0.1 (đợi ~10 giây sau khi khởi động).'
+} else {
+    Write-Host '  1. Máy CHƯA ghép đôi nên OGK chưa lọc web, chưa đổi DNS. Ghép đôi (lệnh ở bước 5) rồi Restart-Service OGKAgent.' -ForegroundColor Yellow
+}
 Write-Host '  2. Đăng nhập tài khoản của con: thấy biểu tượng OGK (tròn xanh) và thông báo chào.'
 Write-Host '     OGK tự đưa biểu tượng ra ngoài mũi tên ^ . Nếu vẫn bị giấu: Settings > Personalization > Taskbar >'
 Write-Host '     Other system tray icons, bật OGK.'
-Write-Host '  3. Windows Defender Firewall > Advanced settings > Outbound Rules: thấy các luật bắt đầu bằng OGK-.'
+if ($Enrolled) {
+    Write-Host '  3. Windows Defender Firewall > Advanced settings > Outbound Rules: thấy các luật bắt đầu bằng OGK-.'
+}
 Write-Host "  Gỡ cài đặt: chạy '$InstallDir\uninstall.ps1' bằng quyền quản trị, hoặc từ biểu tượng OGK (cần mật khẩu phụ huynh)."

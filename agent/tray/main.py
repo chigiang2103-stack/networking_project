@@ -161,6 +161,10 @@ class Tray:
             if not promoted and tries < 60:  # best-effort trong ~5 phút đầu
                 tries += 1
                 promoted = try_promote(log_errors=tries == 1)
+                if not promoted and tries == 12:  # ~1 phút: Explorer đã kịp ghi khóa nếu có
+                    log.warning("icon promotion: no NotifyIconSettings entry matched exe=%s "
+                                "with tooltip starting %r; icon may stay hidden behind ^",
+                                sys.executable, M.APP_NAME)
             try:
                 idle = get_idle_sec()
             except OSError:

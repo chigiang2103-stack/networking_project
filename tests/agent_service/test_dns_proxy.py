@@ -1,0 +1,134 @@
+import asyncio
+import json
+import socket
+import struct
+
+from dnslib import A, QTYPE, RR, DNSRecord
+
+from ogk_core.domain_rules import load_categories
+from service.dns_proxy import DnsProxy
+from service.policy_manager import PolicyManager
+
+
+class FakeUpstream(asyncio.DatagramProtocol):
+    def __init__(self):
+        self.received = []
+
+    def connection_made(self, t):
+        self.t = t
+
+    def datagram_received(self, data, addr):
+        self.received.append(data)
+        req = DNSRecord.parse(data)
+        r = req.reply()
+        if req.q.qtype == QTYPE.A:
+            r.add_answer(RR(req.q.qname, QTYPE.A, ttl=120, rdata=A("203.0.113.9")))
+        self.t.sendto(r.pack(), addr)
+
+
+def policy_mgr(tmp_path, store, clock, notices, audit, domains):
+    p = tmp_path / "d.json"
+    p.write_text(json.dumps({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {}},
+                             "schedule": ["1" * 48] * 7, "apps": {"block": [], "allow": [], "group_of": {}},
+                             "domains": domains}))
+    return PolicyManager(store, clock, str(p), notices, audit.add)
+
+
+async def ask(port, name, qtype="A", udp=True):
+    data = DNSRecord.question(name, qtype).pack()
+    loop = asyncio.get_running_loop()
+    if udp:
+        class P(asyncio.DatagramProtocol):
+            def __init__(s):
+                s.fut = loop.create_future()
+            def connection_made(s, t):
+                t.sendto(data)
+            def datagram_received(s, d, a):
+                s.fut.set_result(d)
+        t, p = await loop.create_datagram_endpoint(P, remote_addr=("127.0.0.1", port))
+        try:
+            return DNSRecord.parse(await asyncio.wait_for(p.fut, 3))
+        finally:
+            t.close()
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    w.write(struct.pack("!H", len(data)) + data)
+    (n,) = struct.unpack("!H", await r.readexactly(2))
+    out = DNSRecord.parse(await r.readexactly(n))
+    w.close()
+    return out
+
+
+def scenario(tmp_path, store, clock, notices, audit, events, domains, body):
+    async def main():
+        loop = asyncio.get_running_loop()
+        up, proto = await loop.create_datagram_endpoint(FakeUpstream, local_addr=("127.0.0.1", 0))
+        upport = up.get_extra_info("sockname")[1]
+        pm = policy_mgr(tmp_path, store, clock, notices, audit, domains)
+        cats = load_categories("data/categories.csv")
+        proxy = DnsProxy(pm, cats, events, notices, [f"127.0.0.1:{upport}"], port=0, clock=clock)
+        await proxy.start()
+        try:
+            await body(proxy, proto)
+        finally:
+            await proxy.stop()
+            up.close()
+    asyncio.run(main())
+
+
+BASE = {"block": [], "allow": [], "block_categories": ["inappropriate"], "safesearch": True, "block_doh": True}
+
+
+def test_blocked_domain_zero_ip_event_and_single_notice(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        for _ in range(3):
+            r = await ask(proxy.port, "blocked-sim-01.example")
+            assert str(r.rr[0].rdata) == "0.0.0.0"
+        assert up.received == []
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+    kinds = [n["kind"] for n in notices.drain() if n["kind"] != "fallback"]
+    assert kinds == ["blocked_domain"]
+    assert [e["type"] for e in store.pending_events() if e["type"] == "blocked_domain"] == ["blocked_domain"] * 3
+
+
+def test_canary_nxdomain(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        r = await ask(proxy.port, "use-application-dns.net")
+        assert r.header.rcode == 3
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_safesearch_cname_with_a(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        r = await ask(proxy.port, "www.google.com")
+        types = [QTYPE[x.rtype] for x in r.rr]
+        assert types[0] == "CNAME" and "A" in types
+        assert str(r.rr[0].rdata).rstrip(".") == "forcesafesearch.google.com"
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_forward_then_cache(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        r1 = await ask(proxy.port, "school.example")
+        r2 = await ask(proxy.port, "school.example")
+        assert str(r1.rr[0].rdata) == str(r2.rr[0].rdata) == "203.0.113.9"
+        assert len(up.received) == 1
+        assert [e["type"] for e in store.pending_events()].count("domain_query") == 1
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_garbage_does_not_kill_and_tcp_works(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.sendto(b"\x00\x01garbage", ("127.0.0.1", proxy.port))
+        s.close()
+        r = await ask(proxy.port, "tcp.example", udp=False)
+        assert str(r.rr[0].rdata) == "203.0.113.9"
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
+
+
+def test_upstream_down_gives_servfail(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        proxy.upstreams[:] = ["127.0.0.1:9"]
+        r = await ask(proxy.port, "x.example")
+        assert r.header.rcode == 2
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)

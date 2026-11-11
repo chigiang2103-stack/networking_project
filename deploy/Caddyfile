@@ -1,0 +1,8 @@
+{$OGK_HOST:ogk.lab}, {$OGK_LAN_IP} {
+	tls {$OGK_CERTS}/server.pem {$OGK_CERTS}/server.key {
+		protocols tls1.2 tls1.3
+	}
+	@api path /api/* /ws/*
+	reverse_proxy @api 127.0.0.1:8000
+	reverse_proxy 127.0.0.1:3000
+}

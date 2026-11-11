@@ -9,6 +9,7 @@ from ..security import passwords
 
 MAX_FAILS = 5
 LOCK = timedelta(minutes=15)
+_DUMMY_HASH = passwords.hash_password("dummy-password-for-timing")
 
 
 def create_parent(db: Session, email: str, password: str) -> m.Parent:
@@ -22,6 +23,7 @@ def create_parent(db: Session, email: str, password: str) -> m.Parent:
 def authenticate(db: Session, email: str, password: str, now) -> m.Parent:
     p = db.scalar(select(m.Parent).where(m.Parent.email == email.strip().lower()))
     if p is None:
+        passwords.verify_password(_DUMMY_HASH, password)  # equalise timing with a real account
         raise AuthError("invalid")
     if p.locked_until and p.locked_until > now:
         raise AuthError("locked")

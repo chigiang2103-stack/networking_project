@@ -1,7 +1,7 @@
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -34,11 +34,16 @@ def _issue_pair(device: m.Device, settings: Settings) -> tuple[str, str, str]:
     return access, refresh, refresh_hash
 
 
-def enroll(db: Session, code: str, fp_hash: str, name: str, settings: Settings, now) -> dict:
+def enroll(db: Session, code: str, fp_hash: str, name: str, settings: Settings, now,
+           ip: str | None = None) -> dict:
     row = db.get(m.EnrollCode, tokens.sha256_hex(_norm(code)))
     if row is None or row.used_at is not None or row.expires_at <= now:
         raise ValueError("Mã ghép đôi không hợp lệ hoặc đã hết hạn")
-    row.used_at = now
+    # atomic single use: only one concurrent enroll can flip used_at from NULL
+    won = db.execute(update(m.EnrollCode).where(m.EnrollCode.code_hash == row.code_hash,
+                                                m.EnrollCode.used_at.is_(None)).values(used_at=now))
+    if won.rowcount != 1:
+        raise ValueError("Mã ghép đôi không hợp lệ hoặc đã hết hạn")
     dev = m.Device(child_id=row.child_id, name=name, fingerprint_hash=fp_hash.lower(),
                    refresh_hash="")
     db.add(dev)
@@ -46,14 +51,14 @@ def enroll(db: Session, code: str, fp_hash: str, name: str, settings: Settings, 
     access, refresh, dev.refresh_hash = _issue_pair(dev, settings)
     # The enrollment row is the recorded guardian consent (NĐ 13/2023).
     audit.record(db, actor="system", action="device.enroll", child_id=row.child_id,
-                 target=f"device:{dev.id}", new={"guardian_confirmed": True, "name": name})
+                 target=f"device:{dev.id}", ip=ip, new={"guardian_confirmed": True, "name": name})
     db.commit()
     return {"device_id": dev.id, "access_token": access, "refresh_token": refresh,
             "policy_pubkey": policy_sign.public_key_b64(settings.policy_sk),
             "server_time": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
-def rotate_refresh(db: Session, raw: str, settings: Settings, now) -> dict:
+def rotate_refresh(db: Session, raw: str, settings: Settings, now, ip: str | None = None) -> dict:
     h = tokens.sha256_hex(raw)
     dev = db.scalar(select(m.Device).where(m.Device.refresh_hash == h))
     if dev is not None and dev.revoked_at is None:
@@ -65,8 +70,11 @@ def rotate_refresh(db: Session, raw: str, settings: Settings, now) -> dict:
     if reused is not None and reused.revoked_at is None:
         reused.revoked_at = now
         audit.record(db, actor="system", action="device.refresh_reuse",
-                     child_id=reused.child_id, target=f"device:{reused.id}")
+                     child_id=reused.child_id, target=f"device:{reused.id}", ip=ip)
         db.commit()
+        err = AuthError("invalid")
+        err.revoked_device_id = reused.id  # router closes the live socket
+        raise err
     raise AuthError("invalid")
 
 

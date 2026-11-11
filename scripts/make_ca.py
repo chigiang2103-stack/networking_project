@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import ipaddress
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -19,9 +20,12 @@ def _name(cn: str) -> x509.Name:
 
 
 def _write_key(path: Path, key) -> None:
-    path.write_bytes(key.private_bytes(PEM, serialization.PrivateFormat.PKCS8,
-                                       serialization.NoEncryption()))
-    path.chmod(0o600)
+    data = key.private_bytes(PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    # created 0600 from the start: no window where the key is world-readable
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    path.chmod(0o600)  # also tightens a pre-existing file
 
 
 def build(out: Path, ip: str, hostname: str = "ogk.lab") -> str:

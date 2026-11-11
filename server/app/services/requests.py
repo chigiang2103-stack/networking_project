@@ -1,7 +1,7 @@
 import json
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -10,6 +10,13 @@ from ..errors import Conflict, NotFound
 from ..security import field_crypto
 from . import audit, children, commands, policy
 
+MAX_PENDING = 20
+
+
+class TooMany(Exception):
+    pass
+
+
 _POLICY_KEYS = ("quota", "schedule", "apps", "domains")
 
 
@@ -17,6 +24,10 @@ def create(db: Session, device: m.Device, type: Literal["more_time", "wrong_bloc
            subject: str, minutes: int | None, now) -> m.KidRequest:
     if type == "more_time" and (minutes is None or not 5 <= minutes <= 120):
         raise ValueError("more_time cần 5..120 phút")
+    pending = db.scalar(select(func.count()).where(m.KidRequest.device_id == device.id,
+                                                   m.KidRequest.status == "pending"))
+    if pending >= MAX_PENDING:
+        raise TooMany()
     r = m.KidRequest(child_id=device.child_id, device_id=device.id, type=type, subject=subject,
                      minutes=minutes, created_at=now)
     db.add(r)

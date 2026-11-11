@@ -8,14 +8,31 @@ from ..security import tokens
 from ..services import commands
 
 
+async def _close_on_home_loop(ws: WebSocket, code: int) -> None:
+    # Under uvicorn there is one loop, so this is a plain close. TestClient runs each
+    # connection on its own loop thread; closing across loops would never wake the receiver.
+    loop = getattr(ws, "_ogk_loop", None)
+    if loop is None or loop is asyncio.get_running_loop():
+        await ws.close(code)
+    else:
+        await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(ws.close(code), loop))
+
+
 class Hub:
     """device_id -> live WebSocket (one per device; a newer connection replaces the older)."""
 
     def __init__(self) -> None:
         self._conns: dict[int, WebSocket] = {}
 
-    def register(self, device_id: int, ws: WebSocket) -> None:
+    async def register(self, device_id: int, ws: WebSocket) -> None:
+        ws._ogk_loop = asyncio.get_running_loop()
+        old = self._conns.get(device_id)
         self._conns[device_id] = ws
+        if old is not None and old is not ws:
+            try:
+                await _close_on_home_loop(old, 4401)
+            except Exception:
+                pass
 
     def unregister(self, device_id: int, ws: WebSocket) -> None:
         if self._conns.get(device_id) is ws:
@@ -36,7 +53,7 @@ class Hub:
         ws = self._conns.pop(device_id, None)
         if ws is not None:
             try:
-                await ws.close(code)
+                await _close_on_home_loop(ws, code)
             except Exception:
                 pass
 
@@ -67,15 +84,15 @@ async def ws_device(ws: WebSocket):
         await ws.close(4401)
         return
     hub: Hub = app.state.hub
-    hub.register(device_id, ws)
+    await hub.register(device_id, ws)
     try:
         while True:
             msg = await ws.receive_json()
-            if isinstance(msg, dict) and isinstance(msg.get("ack"), int):
+            if isinstance(msg, dict) and type(msg.get("ack")) is int:
                 # shortcut: session SQLAlchemy sync trong async endpoint chặn event loop vài ms; chấp nhận với SQLite một tiến trình.
                 with app.state.SessionLocal() as db:
                     commands.ack(db, device_id, msg["ack"], utcnow())
-    except (WebSocketDisconnect, RuntimeError, ValueError):
+    except (WebSocketDisconnect, RuntimeError, ValueError, KeyError):
         pass
     finally:
         hub.unregister(device_id, ws)

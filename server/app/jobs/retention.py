@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import timedelta
 
 from sqlalchemy import delete
@@ -6,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..clock import utcnow
+
+log = logging.getLogger(__name__)
 
 
 def purge(db: Session, now, days: int = 90) -> dict[str, int]:
@@ -24,6 +27,9 @@ def purge(db: Session, now, days: int = 90) -> dict[str, int]:
 async def run_forever(app) -> None:
     while True:
         # shortcut: purge chạy đồng bộ trong event loop; đủ nhanh với dữ liệu cỡ lab.
-        with app.state.SessionLocal() as db:
-            purge(db, utcnow())
+        try:
+            with app.state.SessionLocal() as db:
+                purge(db, utcnow())
+        except Exception:  # a transient SQLite error must not kill the job for good
+            log.exception("retention purge failed")
         await asyncio.sleep(24 * 3600)

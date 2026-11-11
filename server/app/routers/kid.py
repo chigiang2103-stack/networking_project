@@ -32,9 +32,10 @@ def start_session(body: KidSessionIn, request: Request, response: Response):
     # shortcut: danh sách jti đã dùng nằm trong RAM, mất khi restart (token chỉ sống 5 phút); chuyển sang bảng DB nếu chạy nhiều worker.
     for j in [j for j, exp in st.used_jti.items() if exp < now]:
         del st.used_jti[j]
-    if claims["jti"] in st.used_jti:
+    exp = float(claims["exp"])
+    # setdefault is atomic under the GIL: only the first of two concurrent posts sees its own value
+    if st.used_jti.setdefault(claims["jti"], exp) is not exp:
         raise HTTPException(401, "Liên kết đã được dùng")
-    st.used_jti[claims["jti"]] = float(claims["exp"])
     session = tokens.issue(st.settings.jwt_sk, "kid_session", int(claims["sub"]), timedelta(hours=12))
     response.set_cookie(KID_COOKIE, session, httponly=True, secure=True, samesite="lax",
                         max_age=43200)

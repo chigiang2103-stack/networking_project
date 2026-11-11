@@ -51,7 +51,7 @@ def current_session(request: Request, db: DbSession = Depends(get_db)) -> m.Sess
 def current_parent_csrf(request: Request, db: DbSession = Depends(get_db)) -> m.Parent:
     parent, row = _load(request, db)
     sent = request.headers.get("x-csrf-token", "")
-    if not hmac.compare_digest(sent, row.csrf_token):
+    if not hmac.compare_digest(sent.encode(), row.csrf_token.encode()):
         raise HTTPException(403, "CSRF token không hợp lệ")
     if request.headers.get("origin") != request.app.state.settings.origin:
         raise HTTPException(403, "Origin không hợp lệ")

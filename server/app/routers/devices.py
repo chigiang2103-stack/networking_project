@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..clock import utcnow
 from ..db import get_db
+from ..errors import Conflict
 from ..schemas import CommandIn
 from ..security.sessions_csrf import current_parent, current_parent_csrf
 from ..services import audit, children, commands, enrollment
@@ -36,6 +37,8 @@ async def delete_device(device_id: int, request: Request, parent=Depends(current
 async def send_command(device_id: int, body: CommandIn, request: Request,
                        parent=Depends(current_parent_csrf), db: DbSession = Depends(get_db)):
     dev = enrollment.get_owned_device(db, parent.id, device_id)
+    if dev.revoked_at is not None:
+        raise Conflict("Thiết bị đã bị thu hồi")
     now = utcnow()
     cmd = commands.create(db, dev, body.type, body.minutes, now)
     audit.record(db, actor=f"parent:{parent.id}", action=f"command.{body.type}",

@@ -19,6 +19,8 @@ def handle(db: Session, device: m.Device, hb: HeartbeatIn, now, data_key: bytes)
                             used_sec=hb.used_today_sec))
     else:
         row.used_sec = hb.used_today_sec
+    for cmd_id in hb.acks:
+        commands.ack(db, device.id, cmd_id, now)  # only this device's commands
     pend = commands.pending(db, device.id)
     ids = [c.id for c in pend]
     replies = db.scalars(select(m.KidRequest).where(

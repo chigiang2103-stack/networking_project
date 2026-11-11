@@ -3,4 +3,5 @@
 cd "$(dirname "$0")" || exit 1
 PATH="$PWD/../.venv/bin:$PATH"  # use the repo venv when present
 set -a; . ./.env; set +a
+: "${OGK_ORIGIN:=https://ogk.lab}"; export OGK_ORIGIN
 alembic upgrade head && exec uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1

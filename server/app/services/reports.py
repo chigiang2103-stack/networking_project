@@ -39,6 +39,11 @@ def summary(db: Session, child_id: int, range: Literal["day", "week"], today: da
             "pending_requests": pending}
 
 
+def _cell(v):
+    # CSV injection: a leading = + - @ tab CR would run as a formula in Excel
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
 def to_csv(s: dict) -> str:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
@@ -46,10 +51,10 @@ def to_csv(s: dict) -> str:
     w.writerows([d["day"], round(d["used_sec"] / 60)] for d in s["days"])
     w.writerow([])
     w.writerow(["ung_dung", "phut"])
-    w.writerows([a["subject"], round(a["duration_sec"] / 60)] for a in s["top_apps"])
+    w.writerows([_cell(a["subject"]), round(a["duration_sec"] / 60)] for a in s["top_apps"])
     w.writerow([])
     w.writerow(["ten_mien", "so_lan"])
-    w.writerows([d["subject"], d["count"]] for d in s["top_domains"])
+    w.writerows([_cell(d["subject"]), d["count"]] for d in s["top_domains"])
     return "﻿" + out.getvalue()
 
 

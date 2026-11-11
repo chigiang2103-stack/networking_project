@@ -45,7 +45,7 @@ def post_audit(body: DeviceAuditIn, request: Request, dev=Depends(current_device
 
 
 @router.post("/uninstall", dependencies=[Depends(limit_auth)])
-def uninstall(body: UninstallIn, request: Request, dev=Depends(current_device),
+async def uninstall(body: UninstallIn, request: Request, dev=Depends(current_device),
               db: DbSession = Depends(get_db)):
     child = db.get(m.Child, dev.child_id)
     owner = db.get(m.Parent, child.parent_id)
@@ -58,12 +58,16 @@ def uninstall(body: UninstallIn, request: Request, dev=Depends(current_device),
     audit.record(db, actor=f"device:{dev.id}", action="uninstall", child_id=dev.child_id,
                  target=f"device:{dev.id}", ip=_ip(request))
     enrollment.revoke(db, dev, f"device:{dev.id}", _ip(request), utcnow())
+    await request.app.state.hub.close(dev.id)
     return {"ok": True}
 
 
 @router.post("/requests")
 def post_request(body: KidRequestIn, dev=Depends(current_device), db: DbSession = Depends(get_db)):
-    r = kid_requests.create(db, dev, body.type, body.subject, body.minutes, utcnow())
+    try:
+        r = kid_requests.create(db, dev, body.type, body.subject, body.minutes, utcnow())
+    except kid_requests.TooMany as e:
+        raise HTTPException(429, "Quá nhiều yêu cầu đang chờ") from e
     return {"id": r.id}
 
 

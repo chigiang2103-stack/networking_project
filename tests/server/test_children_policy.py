@@ -34,6 +34,13 @@ def test_nickname_encrypted_at_rest(parent_client, db):
     cid = _mk(parent_client, "Bé An")
     assert "Bé An" not in db.get(m.Child, cid).nickname_enc
     assert parent_client.get(f"/api/children/{cid}").json()["nickname"] == "Bé An"
+    cid2 = _mk(parent_client, "Bé An")
+    assert db.get(m.Child, cid).nickname_enc != db.get(m.Child, cid2).nickname_enc
+    import os, pytest
+    from cryptography.exceptions import InvalidTag
+    from app.security import field_crypto
+    with pytest.raises(InvalidTag):
+        field_crypto.decrypt(os.urandom(32), db.get(m.Child, cid).nickname_enc)
 
 
 def test_patch_and_list(parent_client):

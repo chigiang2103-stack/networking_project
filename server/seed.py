@@ -18,8 +18,9 @@ DEFAULT_CSV = Path(__file__).resolve().parent.parent / "data" / "categories.csv"
 
 
 def gen_env() -> str:
-    return "".join(f"{k}={base64.b64encode(os.urandom(32)).decode()}\n"
+    keys = "".join(f"{k}={base64.b64encode(os.urandom(32)).decode()}\n"
                    for k in ("OGK_POLICY_SK", "OGK_JWT_SK", "OGK_DATA_KEY"))
+    return keys + "OGK_ORIGIN=https://ogk.lab\n"
 
 
 def seed(db, settings, categories_csv: Path) -> str:

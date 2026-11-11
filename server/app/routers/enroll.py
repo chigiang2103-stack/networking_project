@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session as DbSession
 
 from ..clock import utcnow
+from ..errors import AuthError
 from ..db import get_db
 from ..schemas import EnrollCodeIn, EnrollIn, RefreshIn
 from ..security.ratelimit import limit_auth
@@ -24,11 +25,18 @@ def make_code(child_id: int, body: EnrollCodeIn, parent=Depends(current_parent_c
 def enroll(body: EnrollIn, request: Request, db: DbSession = Depends(get_db)):
     try:
         return enrollment.enroll(db, body.code, body.fp_hash, body.device_name,
-                                 request.app.state.settings, utcnow())
+                                 request.app.state.settings, utcnow(),
+                                 request.client.host if request.client else None)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 
 
 @router.post("/api/device/token/refresh")
-def refresh(body: RefreshIn, request: Request, db: DbSession = Depends(get_db)):
-    return enrollment.rotate_refresh(db, body.refresh_token, request.app.state.settings, utcnow())
+async def refresh(body: RefreshIn, request: Request, db: DbSession = Depends(get_db)):
+    try:
+        return enrollment.rotate_refresh(db, body.refresh_token, request.app.state.settings,
+                                         utcnow(), request.client.host if request.client else None)
+    except AuthError as e:
+        if getattr(e, "revoked_device_id", None):
+            await request.app.state.hub.close(e.revoked_device_id)
+        raise

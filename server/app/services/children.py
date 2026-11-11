@@ -49,9 +49,10 @@ def update_child(db: Session, owner_id: int, child_id: int, settings: Settings, 
     return c
 
 
-def delete_child(db: Session, owner_id: int, child_id: int) -> None:
+def delete_child(db: Session, owner_id: int, child_id: int, ip: str | None = None) -> None:
     c = get_child(db, owner_id, child_id)
-    audit.record(db, actor=f"parent:{owner_id}", action="child.delete", child_id=c.id)
+    audit.record(db, actor=f"parent:{owner_id}", action="child.delete", child_id=c.id,
+                 ip=ip)
     db.delete(c)
     db.commit()
 

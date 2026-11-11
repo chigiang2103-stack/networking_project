@@ -7,8 +7,8 @@ from pydantic import (AfterValidator, TypeAdapter, BaseModel, BeforeValidator, C
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=256)
+    password: str = Field(max_length=256)
 
 
 # ---- policy ----
@@ -66,14 +66,20 @@ class PolicyPut(PolicyIn):
 
 
 # ---- children ----
+def _not_future(y: int) -> int:
+    if y > datetime.now(timezone.utc).year:
+        raise ValueError("Năm sinh không hợp lệ")
+    return y
+
+
 class ChildIn(_Strict):
     nickname: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
-    birth_year: Annotated[int, Field(ge=1900, le=2100)]
+    birth_year: Annotated[int, Field(ge=1900), AfterValidator(_not_future)]
 
 
 class ChildPatch(_Strict):
     nickname: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
-    birth_year: Annotated[int, Field(ge=1900, le=2100)] | None = None
+    birth_year: Annotated[int, Field(ge=1900), AfterValidator(_not_future)] | None = None
 
 
 # ---- devices ----
@@ -105,7 +111,10 @@ class CommandIn(_Strict):
 # ---- device API ----
 def _naive_utc(v: datetime) -> datetime:
     # Aware input is converted to UTC; naive input is taken to be UTC already.
-    return v.astimezone(timezone.utc).replace(tzinfo=None) if v.tzinfo else v
+    try:
+        return v.astimezone(timezone.utc).replace(tzinfo=None) if v.tzinfo else v
+    except OverflowError as e:
+        raise ValueError("thời gian ngoài phạm vi") from e
 
 
 NaiveUtc = Annotated[datetime, AfterValidator(_naive_utc)]
@@ -120,6 +129,7 @@ class HeartbeatIn(_Strict):
     state: Literal["active", "idle", "locked"]
     wall_time: NaiveUtc
     queue_len: Annotated[int, Field(ge=0)]
+    acks: Annotated[list[int], Field(max_length=100)] = []
 
 
 class EventIn(_Strict):
@@ -127,7 +137,7 @@ class EventIn(_Strict):
     ts: NaiveUtc
     type: EventType
     subject: Annotated[str, StringConstraints(min_length=1, max_length=253, pattern=r"^[^/:]+$")]
-    duration_sec: Annotated[int, Field(ge=0)] | None = None
+    duration_sec: Annotated[int, Field(ge=0, le=86400)] | None = None
     policy_id: int | None = None
 
 

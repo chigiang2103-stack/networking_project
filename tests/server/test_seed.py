@@ -26,5 +26,6 @@ def test_seed_default_csv_is_the_repo_file():
 
 def test_gen_env_has_three_32_byte_keys():
     lines = seed.gen_env().strip().splitlines()
-    assert [l.split("=")[0] for l in lines] == ["OGK_POLICY_SK", "OGK_JWT_SK", "OGK_DATA_KEY"]
-    assert all(len(base64.b64decode(l.split("=", 1)[1])) == 32 for l in lines)
+    assert [l.split("=")[0] for l in lines] == ["OGK_POLICY_SK", "OGK_JWT_SK", "OGK_DATA_KEY", "OGK_ORIGIN"]
+    assert all(len(base64.b64decode(l.split("=", 1)[1])) == 32 for l in lines[:3])
+    assert lines[3] == "OGK_ORIGIN=https://ogk.lab"

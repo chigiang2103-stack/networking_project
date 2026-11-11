@@ -51,8 +51,13 @@ def patch(child_id: int, body: ChildPatch, request: Request,
 
 
 @router.delete("/{child_id}", status_code=204)
-def delete(child_id: int, parent=Depends(current_parent_csrf), db: DbSession = Depends(get_db)):
-    children.delete_child(db, parent.id, child_id)
+async def delete(child_id: int, request: Request, parent=Depends(current_parent_csrf),
+                 db: DbSession = Depends(get_db)):
+    child = children.get_child(db, parent.id, child_id)
+    dev_ids = [d.id for d in enrollment.list_devices(db, child.id)]
+    children.delete_child(db, parent.id, child_id, request.client.host if request.client else None)
+    for i in dev_ids:
+        await request.app.state.hub.close(i)
 
 
 @router.get("/{child_id}/policy")

@@ -41,6 +41,18 @@ tests/      server, agent, agent_service, agent_tray, integration, bench; window
 - **Máy chủ** (macOS/Linux): Python >= 3.11, Node >= 22, [Caddy](https://caddyserver.com) 2.x.
 - **Máy con**: Windows 10/11 x64, Python >= 3.11 cài "for all users", tài khoản của con là **Standard User**; một tài khoản quản trị của cha mẹ để cài.
 
+## Xem nhanh giao diện web (không cần Caddy, không cần máy Windows)
+
+Ba lệnh, mỗi lệnh một cửa sổ terminal, chạy từ gốc repo (cần đã có `.venv` và `server/.env` — bước 1 và 3 của mục dưới):
+
+```bash
+OGK_ORIGIN=http://localhost:3000 server/run.sh                                                 # API, cổng 8000
+(cd server && set -a && . ./.env && set +a && ../.venv/bin/python seed.py --demo-data)          # tài khoản demo + dữ liệu mẫu
+(cd dashboard && npm install && npm run dev)                                                    # giao diện, cổng 3000
+```
+
+Mở `http://localhost:3000` bằng **Chrome hoặc Firefox** (Safari không lưu cookie `Secure` qua http), đăng nhập bằng tài khoản demo ở mục dưới. `--demo-data` thêm một "Máy demo" và một tuần hoạt động **bịa** để các trang báo cáo, yêu cầu có nội dung; đây không phải số đo, không dùng cho báo cáo. Xóa bằng nút "Xóa toàn bộ dữ liệu của con tôi" hoặc xóa `server/ogk.db*`.
+
 ## Cài máy chủ (khoảng 10 phút)
 
 Chạy từ gốc repo. Đổi `192.168.1.10` thành IP LAN của máy chủ.
@@ -71,7 +83,7 @@ Chạy từ gốc repo. Đổi `192.168.1.10` thành IP LAN của máy chủ.
    ```
 6. Dashboard (cửa sổ khác):
    ```bash
-   cd dashboard && npm install && npm run build && npm run start -- -H 127.0.0.1   # cổng 3000, chỉ nghe loopback; Caddy là cổng duy nhất ra LAN
+   cd dashboard && npm install && npm run build && npm run start   # cổng 3000, chỉ nghe 127.0.0.1; Caddy là cổng duy nhất ra LAN
    ```
 7. Caddy (cửa sổ khác; cổng 443 cần quyền root):
    ```bash

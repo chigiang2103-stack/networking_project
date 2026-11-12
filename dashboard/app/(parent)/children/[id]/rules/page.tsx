@@ -167,7 +167,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
         <CardHeader>
           <CardTitle>Nhóm của ứng dụng</CardTitle>
           <CardDescription>
-            Hạn mức theo nhóm (trang Lịch) chỉ tính cho ứng dụng được xếp nhóm ở đây. Báo cáo cũng chỉ ghi thời gian dùng của các ứng dụng có trong luật.
+            Hạn mức theo nhóm (trang Giờ dùng máy) chỉ tính cho ứng dụng được xếp nhóm ở đây. Báo cáo cũng chỉ ghi thời gian dùng của các ứng dụng có trong luật.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">

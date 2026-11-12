@@ -54,7 +54,7 @@ export function kidSentence(a: { action: string; actor: string; old: unknown; ne
   if (a.action === "policy.update") {
     const o = (a.old ?? {}) as Record<string, unknown>
     const n = (a.new ?? {}) as Record<string, unknown>
-    const names: Record<string, string> = { quota: "thời gian dùng máy", schedule: "giờ được dùng máy", apps: "các ứng dụng bị chặn", domains: "các trang web bị chặn" }
+    const names: Record<string, string> = { quota: "thời gian dùng máy", schedule: "giờ được dùng máy", apps: "luật về ứng dụng", domains: "các trang web bị chặn" }
     const changed = Object.keys(names).filter((k) => !SYSTEM_KEYS.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k]))
     return `${who} đã đổi ${changed.length ? changed.map((k) => names[k]).join(", ") : "luật dùng máy"}`
   }

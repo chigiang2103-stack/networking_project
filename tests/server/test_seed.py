@@ -29,3 +29,13 @@ def test_gen_env_has_three_32_byte_keys():
     assert [l.split("=")[0] for l in lines] == ["OGK_POLICY_SK", "OGK_JWT_SK", "OGK_DATA_KEY", "OGK_ORIGIN"]
     assert all(len(base64.b64decode(l.split("=", 1)[1])) == 32 for l in lines[:3])
     assert lines[3] == "OGK_ORIGIN=https://ogk.lab"
+
+
+def test_demo_data_added_once(db, settings, tmp_path):
+    from sqlalchemy import func, select
+
+    from app import models as m
+    seed.seed(db, settings, tmp_path / "missing.csv")
+    assert seed.demo_data(db) and not seed.demo_data(db)
+    assert db.scalar(select(func.count()).select_from(m.DailyUsage)) == 7
+    assert db.scalar(select(func.count()).select_from(m.KidRequest)) == 2

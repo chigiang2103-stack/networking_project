@@ -51,9 +51,9 @@ thông dụng và ít lỗi nhất. Tray chạy bằng `pythonw.exe` cùng thư 
 
 Lệnh hữu ích (PowerShell quản trị, trong `C:\Program Files\OGK\agent`; `py` = Python chung):
 ```powershell
-py -3 -m service.win_service enroll --code ABCD-1234 [--name "May-cua-Bin"]
+py -3 -m service.win_service enroll --code ABCD-1234 [--name "May-cua-Bin"]   # xong chạy: Restart-Service OGKAgent
 py -3 -m service.win_service stop | start
-py -3 -m service.win_service debug   # chạy ở foreground để xem log (dừng service trước)
+py -3 -m service.win_service debug   # chạy ở foreground (dừng service trước); cảnh báo/lỗi ghi ở C:\ProgramData\OGK\service.log
 ```
 Ở chế độ `debug` service chạy bằng tài khoản quản trị chứ không phải SYSTEM nên không tự mở được tray trong
 phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục agent) ở phiên cần thử.
@@ -90,6 +90,10 @@ phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục 
 - Tường lửa chặn cổng 53 tới mọi máy chủ trừ DNS gốc của máy; một chương trình hỏi thẳng IP của DNS gốc
   (ví dụ `nslookup ten-mien 192.168.1.1`) vẫn đi qua. Trình duyệt dùng DNS hệ thống (127.0.0.1) nên vẫn bị lọc.
 - Truy cập web bằng địa chỉ IP trực tiếp không bị lọc (giới hạn của lọc DNS).
+- Báo cáo "ứng dụng dùng nhiều" và hạn mức theo nhóm chỉ tính cho ứng dụng có trong danh sách chặn/cho phép hoặc
+  được xếp nhóm ở trang Quy tắc: service chạy ở session 0 không thấy cửa sổ của phiên người dùng.
+- Số giây nhàn rỗi do tray (chạy trong phiên của trẻ) báo về nên có thể bị giả mạo; xem `docs/THREATMODEL.md` dòng 13.
+- `explorer.exe`, `osk.exe`, `narrator.exe`, `magnify.exe` không bao giờ bị chặn dù có trong luật (vỏ Windows và công cụ trợ năng).
 - Thư viện Python của agent được cài vào Python chung và không bị gỡ cùng OGK.
 
 ## Xử lý sự cố

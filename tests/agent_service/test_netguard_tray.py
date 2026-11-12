@@ -71,7 +71,20 @@ def test_tray_three_failures_pause_then_recover(adapter, audit, fc):
     fc.advance(61)
     adapter.tray_ok = True
     ts.tick()
+    assert ts.paused  # a start alone proves nothing; the tray must stay up
+    fc.advance(31)
+    ts.tick()
     assert not ts.paused
+
+
+def test_tray_crash_loop_pauses(adapter, audit, fc):
+    # start_tray "succeeds" but the tray dies before the next tick, every time
+    ts = TraySupervisor(adapter, audit.add, monotonic=fc.monotonic)
+    for _ in range(3):
+        ts.tick()
+        adapter.tray_alive.clear()
+        fc.advance(5)
+    assert ts.paused and [a for a, _ in audit.drain()] == ["tray_missing"]
 
 
 def test_tray_started_when_missing_only(adapter, audit, fc):

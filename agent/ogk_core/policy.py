@@ -9,6 +9,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DEFAULT_AUTHOR = "Chính sách mặc định"
 
 
+def author_label(policy: dict) -> str:
+    """Who set the rules, in words a child reads; never the raw actor id ("parent:1", "system")."""
+    return "Bố/Mẹ" if "parent:" in str(policy.get("author", "")) else "OGK (luật mặc định)"
+
+
 class PolicyRejected(Exception):
     pass
 

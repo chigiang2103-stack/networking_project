@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { usePolicy } from "@/hooks/use-policy"
 import { isSha256 } from "@/lib/domain"
+import { APP_GROUPS } from "@/lib/schedule"
 import type { AppRule, Category, PolicyInput } from "@/lib/types"
 
 const CATEGORIES: [Category, string][] = [
@@ -36,6 +37,16 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
   const [appName, setAppName] = useState("")
   const [appHash, setAppHash] = useState("")
   const [appErr, setAppErr] = useState<string | null>(null)
+  const [groupOf, setGroupOf] = useState<Record<string, string>>(body.apps.group_of)
+  const [grpName, setGrpName] = useState("")
+  const [grp, setGrp] = useState(APP_GROUPS[0][0])
+
+  function addGroup() {
+    const name = grpName.trim().toLowerCase() // agent so khớp tên tệp chữ thường
+    if (!name || name.length > 128) return
+    setGroupOf({ ...groupOf, [name]: grp })
+    setGrpName("")
+  }
 
   function addApp(e: React.FormEvent) {
     e.preventDefault()
@@ -55,7 +66,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
     e.preventDefault()
     void onSave((cur) => ({
       ...cur,
-      apps: { ...cur.apps, block: apps },
+      apps: { ...cur.apps, block: apps, group_of: groupOf },
       domains: { block, allow, block_categories: cats, safesearch: safe, block_doh: doh },
     }))
   }
@@ -143,6 +154,53 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                     {a.sha256 && <span className="block break-all font-mono text-xs text-muted-foreground">{a.sha256}</span>}
                   </span>
                   <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Xóa ${a.name}`} onClick={() => setApps(apps.filter((_, j) => j !== i))}>
+                    <X aria-hidden />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Nhóm của ứng dụng</CardTitle>
+          <CardDescription>
+            Hạn mức theo nhóm (trang Lịch) chỉ tính cho ứng dụng được xếp nhóm ở đây. Báo cáo cũng chỉ ghi thời gian dùng của các ứng dụng có trong luật.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="grp-name">Tên ứng dụng</Label>
+              <Input id="grp-name" value={grpName} placeholder="game.exe" onChange={(e) => setGrpName(e.target.value)} className="h-11" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="grp">Nhóm</Label>
+              <select id="grp" value={grp} onChange={(e) => setGrp(e.target.value)} className="h-11 rounded-md border bg-background px-3">
+                {APP_GROUPS.map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="button" onClick={addGroup} className="min-h-11">
+              <Plus aria-hidden /> Thêm
+            </Button>
+          </div>
+          {Object.keys(groupOf).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Chưa xếp nhóm cho ứng dụng nào.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {Object.entries(groupOf).map(([name, g]) => (
+                <li key={name} className="flex items-center justify-between gap-2 rounded-lg border p-2 pl-3">
+                  <span className="min-w-0">
+                    <span className="block break-all font-medium">{name}</span>
+                    <span className="block text-xs text-muted-foreground">{APP_GROUPS.find(([k]) => k === g)?.[1] ?? g}</span>
+                  </span>
+                  <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Bỏ nhóm của ${name}`} onClick={() => setGroupOf(Object.fromEntries(Object.entries(groupOf).filter(([k]) => k !== name)))}>
                     <X aria-hidden />
                   </Button>
                 </li>

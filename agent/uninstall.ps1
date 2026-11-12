@@ -7,7 +7,7 @@
   Chỉ tắt + dừng service rồi trả phần mạng về như cũ (DNS, luật tường lửa OGK-*, policy DoH của
   trình duyệt); không gỡ service hay file. install.ps1 dùng khi service khởi động lỗi.
   Mã thoát 0 = mạng đã về như cũ; 2 = còn thứ chưa trả lại được (in ra stdout dạng "card:<tên>",
-  "rule:<tên>", "service:running", "service:enabled" để install.ps1 báo lại).
+  "rule:<tên>", "policy:<khóa>", "service:running", "service:enabled" để install.ps1 báo lại).
 .NOTES
   Cần quyền quản trị. Cũng được service tự chạy sau khi phụ huynh xác nhận gỡ bằng mật khẩu.
 #>
@@ -145,7 +145,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 if ($NetworkOnly) {
     Stop-OgkService -TimeoutSec 30
     Restore-Network
-    $net = @($script:Left | Where-Object { $_ -like 'card:*' -or $_ -like 'rule:*' -or $_ -like 'service:*' })
+    $net = @($script:Left | Where-Object { $_ -like 'card:*' -or $_ -like 'rule:*' -or $_ -like 'service:*' -or $_ -like 'policy:*' })
     if ($net.Count) {
         $net | ForEach-Object { Write-Output $_ }  # stdout cho install.ps1; phần hiển thị đã ở trên
         exit 2

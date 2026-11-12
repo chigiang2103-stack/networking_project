@@ -63,7 +63,7 @@ def test_blocked_app_killed_with_event_and_notice(env, adapter, store, fc, notic
     assert adapter.killed == [10]
     assert "blocked_app" in types(store)
     n = [x for x in notices.drain() if x["kind"] != "fallback"]
-    assert n[0]["kind"] == "blocked_app" and n[0]["can_appeal"] and "game.exe" in n[0]["title"]
+    assert n[0]["kind"] == "blocked_app" and not n[0]["can_appeal"] and "game.exe" in n[0]["title"]
 
 
 def test_quota_grace_then_disconnect(env, adapter, store, fc):
@@ -107,6 +107,14 @@ def test_silent_tray_still_counts(env, fc):
     fc.advance(30)     # ...but tray went silent
     run(enf, fc, 20)
     assert st.used_today_sec >= 19
+
+
+def test_idle_cannot_grow_faster_than_time(fc):
+    idle = IdleTracker(fc.monotonic)
+    idle.report(2)
+    fc.advance(5)
+    idle.report(1e9)  # forged: 5 seconds ago the user was active
+    assert idle.get() == pytest.approx(7)
 
 
 def test_fresh_idle_report_stops_counting(env, fc):

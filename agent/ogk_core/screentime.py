@@ -60,6 +60,7 @@ class ScreenTime:
         remaining = total - self.used_sec
         warnings = [m for m in WARN_MINUTES if 0 < remaining <= m * 60 and m not in self.warned]
         self.warned += warnings
+        warnings = warnings[-1:]  # several thresholds crossed at once: announce only the nearest
         if remaining > 0:
             state = "ok"
         else:

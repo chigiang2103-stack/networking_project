@@ -93,3 +93,13 @@ def test_state_roundtrip_keeps_usage():
     st2 = ScreenTime(st.to_state())
     assert st2.used_today_sec == 100 and st2.group_used == {"game": 100}
     assert run(st2, 1).remaining_sec == 79
+
+
+def test_short_quota_gives_one_warning_not_three():
+    st = ScreenTime()
+    q = {"weekday_min": 3, "weekend_min": 3, "groups": {}}
+    seen = []
+    for _ in range(3 * 60):
+        seen += st.tick(1, day=D, unlocked=True, idle_sec=0, groups_running=set(), quota=q,
+                        is_weekend=False).warnings
+    assert seen == [5, 1]  # "10 phút" is never announced for a 3-minute day

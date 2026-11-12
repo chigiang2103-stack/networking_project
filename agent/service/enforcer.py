@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ogk_core import app_rules, schedule
 from ogk_core.clock import vn_day, vn_local
+from ogk_core.policy import author_label
 from ogk_core.screentime import GRACE_SEC, IDLE_LIMIT_SEC, ScreenTime
 
 log = logging.getLogger("ogk.enforcer")
@@ -23,11 +24,15 @@ class IdleTracker:
 
     def __init__(self, monotonic=time.monotonic):
         self._mono, self._lock = monotonic, threading.Lock()
-        self._value, self._at = 0.0, None
+        self._value, self._at, self._last_input = 0.0, None, float("-inf")
 
     def report(self, idle_sec: float) -> None:
         with self._lock:
-            self._value, self._at = float(idle_sec), self._mono()
+            now = self._mono()
+            # the moment of the last input never moves backwards, so a report claiming more idle
+            # time than has passed since an earlier report is clamped (forged /idle, see THREATMODEL)
+            self._last_input = max(self._last_input, now - float(idle_sec))
+            self._value, self._at = now - self._last_input, now
 
     def get(self) -> float:
         with self._lock:
@@ -60,7 +65,7 @@ class Enforcer:
     @staticmethod
     def _needs_hash(policy: dict) -> bool:
         apps = policy["apps"]
-        return bool(apps.get("group_of")) or any(
+        return any(len(k) == 64 for k in apps.get("group_of", {})) or any(
             r.get("sha256") for r in apps.get("block", []) + apps.get("allow", []))
 
     def _hash_key(self, p):
@@ -106,9 +111,9 @@ class Enforcer:
             self.events.record("blocked_app", ent["name"])
             self.notices.push(
                 "blocked_app", f"Ứng dụng {ent['name']} tạm thời không mở được",
-                f"{d.reason}. Luật do {policy.get('author', 'Bố/Mẹ')} đặt. "
-                "Nếu em nghĩ bị chặn nhầm, em bấm nút bên dưới nhé.",
-                subject=ent["name"], can_appeal=True, key=f"app:{ent['name']}", min_interval=NOTICE_GAP_SEC)
+                f"{d.reason}. Luật do {author_label(policy)} đặt. "
+                "Nếu em nghĩ bị chặn nhầm, em nói với bố mẹ nhé.",
+                subject=ent["name"], can_appeal=False, key=f"app:{ent['name']}", min_interval=NOTICE_GAP_SEC)
         elif not d.blocked:
             ent["blocked"] = False
         if ent["relevant"] and not ent["blocked"] and not ent["started"]:
@@ -162,7 +167,7 @@ class Enforcer:
                     self.notices.push(
                         "blocked_app", f"Hết giờ cho nhóm {ent['group']}",
                         f"Em đã dùng hết thời gian cho nhóm {ent['group']} hôm nay. "
-                        f"Luật do {policy.get('author', 'Bố/Mẹ')} đặt. "
+                        f"Luật do {author_label(policy)} đặt. "
                         "Nếu cần thêm giờ, em bấm nút xin thêm giờ nhé.",
                         subject=ent["name"], can_appeal=False, key=f"grp:{ent['group']}",
                         min_interval=NOTICE_GAP_SEC)
@@ -188,7 +193,7 @@ class Enforcer:
             self.events.record("quota_warning", f"{w}min")
             self.notices.push("quota_warning", f"Còn {w} phút nữa nhé",
                               f"Hôm nay em còn {w} phút dùng máy. Luật do "
-                              f"{policy.get('author', 'Bố/Mẹ')} đặt.")
+                              f"{author_label(policy)} đặt.")
         if res.blocked_groups:
             self._kill_groups(res.blocked_groups, policy)
 
@@ -206,14 +211,14 @@ class Enforcer:
                 self._sched_since = now_m
                 self.notices.push("grace", "Sắp hết giờ dùng máy",
                                   "Bây giờ ngoài khung giờ được dùng máy. Máy sẽ khóa sau ít giây. "
-                                  f"Luật do {policy.get('author', 'Bố/Mẹ')} đặt.")
+                                  f"Luật do {author_label(policy)} đặt.")
             if now_m - self._sched_since >= SCHEDULE_GRACE_SEC:
                 reason = "schedule"
         if res.state == "grace" and not self._grace_noticed:
             self._grace_noticed = True
             self.notices.push("grace", "Hết giờ dùng máy hôm nay",
                               f"Em đã dùng hết thời gian. Máy sẽ khóa sau {GRACE_SEC} giây. "
-                              f"Luật do {policy.get('author', 'Bố/Mẹ')} đặt. Em lưu bài lại nhé.")
+                              f"Luật do {author_label(policy)} đặt. Em lưu bài lại nhé.")
         elif res.state == "ok":
             self._grace_noticed = False
 
@@ -224,7 +229,7 @@ class Enforcer:
                     "parent": "Bố/Mẹ đã khóa máy."}[reason]
             self.events.record("locked", reason)
             self.notices.push("locked", "Máy đang khóa", f"{text} Luật do "
-                              f"{policy.get('author', 'Bố/Mẹ')} đặt.")
+                              f"{author_label(policy)} đặt.")
         self._lock_reason = reason
         self._lock_age = 0 if (changed or not reason) else self._lock_age + 1
         if reason and self._lock_age >= LOCK_DELAY_TICKS:

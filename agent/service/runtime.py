@@ -8,6 +8,7 @@ import time
 
 from ogk_core.clock import TrustedClock
 from ogk_core.domain_rules import load_categories
+from ogk_core.policy import author_label
 from ogk_core.screentime import ScreenTime
 
 from .adapter import WinAdapter
@@ -73,7 +74,7 @@ class AgentRuntime:
                 return {"remaining_sec": None, "state": "paused", "grace_left_sec": None,
                         "policy_author": "", "policy_version": 0, "fallback": False, "online": False}
             pol = pm.effective()
-            return {**enf.status_info, "policy_author": pol.get("author", ""),
+            return {**enf.status_info, "policy_author": author_label(pol),
                     "policy_version": pol.get("version", 0), "fallback": pm.fallback,
                     "online": sync.online}
 

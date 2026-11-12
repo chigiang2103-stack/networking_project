@@ -10,6 +10,7 @@ from dnslib import RCODE, DNSRecord
 from ogk_core import dns_packet
 from ogk_core.domain_rules import CANARY, CATEGORY_LABELS, Decision, decide
 from ogk_core.events import DomainQueryAggregator, registrable_domain
+from ogk_core.policy import author_label
 
 log = logging.getLogger("ogk.dns")
 UPSTREAM_TIMEOUT = 2.0
@@ -161,7 +162,7 @@ class DnsProxy:
         why = f"Trang này thuộc nhóm {label}." if label else (d.reason or "Trang này bị chặn.")
         self.notices.push(
             "blocked_domain", f"Trang {dom} tạm thời không mở được",
-            f"{why} Luật do {policy.get('author', 'Bố/Mẹ')} đặt. "
+            f"{why} Luật do {author_label(policy)} đặt. "
             "Nếu em nghĩ bị chặn nhầm, em bấm nút bên dưới nhé.",
             subject=dom, can_appeal=True, key=f"dns:{dom}", min_interval=NOTICE_GAP_SEC)
 

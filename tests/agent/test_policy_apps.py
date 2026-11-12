@@ -97,3 +97,15 @@ def test_allow_beats_block():
 def test_sha256_file(tmp_path):
     p = tmp_path / "a.bin"; p.write_bytes(b"hello")
     assert sha256_file(p) == hashlib.sha256(b"hello").hexdigest()
+
+
+def test_group_by_exe_name_and_shell_never_blocked():
+    from ogk_core.app_rules import match_app
+    from ogk_core.policy import author_label
+    pol = {"apps": {"block": [{"name": "explorer.exe"}, {"name": "game.exe"}], "allow": [],
+                    "group_of": {"game.exe": "game"}}}
+    d = match_app("Game.exe", None, pol)
+    assert d.blocked and d.group == "game"
+    assert not match_app("explorer.exe", None, pol).blocked  # NT6
+    assert author_label({"author": "parent:1"}) == "Bố/Mẹ"
+    assert author_label({"author": "system"}) == author_label({}) == "OGK (luật mặc định)"

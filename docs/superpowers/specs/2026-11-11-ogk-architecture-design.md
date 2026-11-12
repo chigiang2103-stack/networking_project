@@ -292,7 +292,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 - Quét mỗi 1s (psutil), chỉ tiến trình thuộc phiên người dùng không phải admin.
 - PID mới → SHA-256 exe, cache theo (path, size, mtime).
 - Khớp **hash trước**, tên sau; hash cũng xác định nhóm cho ngân sách.
-- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua).
+- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua). *Triển khai thực tế:* service ở session 0 không thấy cửa sổ, nên chỉ ghi cho ứng dụng có trong luật chặn/cho phép hoặc được xếp nhóm; khóa của `group_of` là SHA-256 hoặc tên tệp chữ thường; khiếu nại "chặn nhầm" chỉ áp dụng cho tên miền.
 - `# shortcut: polling 1s nên app có thể chạy ≤1s trước khi bị kill; nâng cấp lên WMI Win32_ProcessStartTrace nếu cần nhanh hơn.`
 
 ### 4.3 Đếm giờ và khóa máy

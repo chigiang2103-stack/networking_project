@@ -176,6 +176,8 @@ function Fail-Service([string]$why) {
         }
         if ($cards.Count) { Write-Host "  Card còn trỏ DNS vào 127.0.0.1: $($cards -join ', ')" }
         if ($rules.Count) { Write-Host "  Luật tường lửa còn lại: $($rules -join ', ')" }
+        $pols = @($left | Where-Object { $_ -like 'policy:*' } | ForEach-Object { $_.Substring(7) })
+        if ($pols.Count) { Write-Host "  Policy DoH của trình duyệt còn lại (xóa bằng regedit): $($pols -join ', ')" }
         if ($left -contains 'service:running') {
             Write-Host '  Tiến trình service vẫn chạy: khởi động lại máy, rồi làm các bước dưới đây.'
         }

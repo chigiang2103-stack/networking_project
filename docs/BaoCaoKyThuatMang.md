@@ -8,7 +8,7 @@ Nguồn: spec `docs/superpowers/specs/2026-11-11-ogk-architecture-design.md`. Nh
 
 ## M1. Luồng gói tin khi trẻ mở trang bị chặn
 
-Thiết lập (spec 4.1): lúc khởi động service ghi lại DNS gốc từng card (dùng làm upstream), đặt DNS card = `127.0.0.1` / `::1`, tạo luật firewall `OGK-*`, flush cache.
+Thiết lập (spec 4.1): lúc khởi động service ghi lại DNS gốc từng card (dùng làm upstream), đặt DNS IPv4 của card = `127.0.0.1` và bỏ máy chủ DNS IPv6 của card (proxy chỉ nghe 127.0.0.1), tạo luật firewall `OGK-*`, flush cache.
 
 ### M1.1 Tên miền bị chặn
 
@@ -54,7 +54,7 @@ Trình duyệt ──(1)──► Stub resolver Windows (dịch vụ Dnscache, c
 | Gói | Giao thức/cổng | Trường chính | Ghi chú |
 |---|---|---|---|
 | (1) | gọi hàm nội bộ | — | Trình duyệt dùng stub resolver của Windows |
-| (2) | UDP, đích 127.0.0.1:53 (hoặc `[::1]:53`) | ID, QR=0, RD=1, QNAME, QTYPE A/AAAA | Proxy cũng lắng nghe TCP 53 (spec 1: `dns_proxy.py` UDP + TCP) |
+| (2) | UDP, đích 127.0.0.1:53 | ID, QR=0, RD=1, QNAME, QTYPE A/AAAA | Proxy cũng lắng nghe TCP 53 (spec 1: `dns_proxy.py` UDP + TCP) |
 | (3) | UDP, nguồn 127.0.0.1:53 | cùng ID, QR=1, RCODE=0, Answer 0.0.0.0, TTL 60 | `::` cho AAAA |
 | (4) | HTTP 127.0.0.1:47600 | header `X-OGK-Local` | Tray ↔ service, cùng máy |
 | (5) | HTTPS (TLS pin), cổng 443 → Caddy | JWT Bearer | Đồng bộ sự kiện lên server |
@@ -69,7 +69,7 @@ Vì sao không thể hiện trang chặn đẹp (NT4): trang chặn cho HTTPS s�
 Trình duyệt ──► stub ──► UDP → 127.0.0.1:53   QNAME=www.google.com  QTYPE=A
 DNS proxy: bước 4 khớp (google.*) →
    proxy tự phân giải forcesafesearch.google.com qua UPSTREAM (DNS gốc của card)
-   UDP/TCP 53 → upstream (firewall chỉ cho tiến trình service ra cổng 53)
+   UDP 53 → upstream (firewall chỉ để ngỏ cổng 53 tới các IP DNS gốc)
 Phản hồi cho client: Answer = www.google.com CNAME forcesafesearch.google.com
                               forcesafesearch.google.com A <IP>
 ```
@@ -119,10 +119,10 @@ Cột "Kết quả thử nghiệm thực tế" phải do nhóm thử trên VM b�
 
 | # | Kỹ thuật | Biện pháp đối phó trong thiết kế | Lý do chấp nhận rủi ro còn lại (mức) | Kết quả thử nghiệm thực tế |
 |---|---|---|---|---|
-| 1 | Đổi DNS thủ công | Trẻ không phải admin; watchdog 30s đặt lại DNS + audit `dns_reset`; firewall chặn 53/853 ra ngoài trừ tiến trình service | Thấp | [NHÓM ĐIỀN: Bước: (a) Standard User mở Cài đặt mạng → đổi DNS sang 8.8.8.8, ghi nhận có bị từ chối không; (b) nếu đổi được bằng admin, đo sau bao nhiêu giây DNS được đặt lại; (c) `nslookup <miền chặn> 8.8.8.8` xem có timeout do firewall; (d) kiểm tra dòng `dns_reset` ở trang Nhật ký] |
-| 2 | DNS-over-HTTPS | Canary `use-application-dns.net` + NXDOMAIN điểm cuối DoH; registry `DnsOverHttpsMode=off` (Chrome/Edge), `policies.json` (Firefox); firewall chặn 443 tới IP DoH phổ biến | Còn lại: DoH tự dựng trên IP lạ | [NHÓM ĐIỀN: Bước: bật "Secure DNS" trong Chrome/Edge/Firefox (nếu còn bật được), thử mở miền bị chặn; thử đặt nhà cung cấp DoH là IP không nằm trong danh sách; ghi kết quả từng trình duyệt] |
+| 1 | Đổi DNS thủ công | Trẻ không phải admin; watchdog 30s đặt lại DNS + audit `dns_reset`; firewall chặn cổng 53 tới mọi địa chỉ trừ IP DNS gốc, chặn 853 | Thấp. Còn lại: hỏi thẳng IP DNS gốc (`nslookup <miền chặn> <IP DNS gốc>`) không bị chặn và không qua bộ lọc | [NHÓM ĐIỀN: Bước: (e) chạy `nslookup <miền chặn> <IP DNS gốc>` và ghi kết quả (dự kiến: trả lời được — giới hạn đã biết); (a) Standard User mở Cài đặt mạng → đổi DNS sang 8.8.8.8, ghi nhận có bị từ chối không; (b) nếu đổi được bằng admin, đo sau bao nhiêu giây DNS được đặt lại; (c) `nslookup <miền chặn> 8.8.8.8` xem có timeout do firewall; (d) kiểm tra dòng `dns_reset` ở trang Nhật ký] |
+| 2 | DNS-over-HTTPS | Canary `use-application-dns.net` + NXDOMAIN điểm cuối DoH; registry `DnsOverHttpsMode=off` (Chrome/Edge), registry `HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS` (Firefox); firewall chặn 443 tới IP DoH phổ biến | Còn lại: DoH tự dựng trên IP lạ | [NHÓM ĐIỀN: Bước: bật "Secure DNS" trong Chrome/Edge/Firefox (nếu còn bật được), thử mở miền bị chặn; thử đặt nhà cung cấp DoH là IP không nằm trong danh sách; ghi kết quả từng trình duyệt] |
 | 3 | DNS-over-TLS | Chặn cổng 853 | Thấp | [NHÓM ĐIỀN: Bước: dùng công cụ hỗ trợ DoT (ví dụ `kdig` hoặc cấu hình Private DNS nếu có) tới một resolver công cộng; ghi có bị chặn không; xem luật `OGK-*` bằng `netsh advfirewall firewall show rule name=all`] |
-| 4 | VPN / proxy công cộng | Nhóm `vpn_proxy` trong bảng phân loại; chặn hash VPN client phổ biến; không phải admin → không cài được driver TAP | Proxy web lạ: chấp nhận, ghi tài liệu | [NHÓM ĐIỀN: Bước: thử tải/cài một VPN client phổ biến (Standard User), thử mở một proxy web công cộng; ghi kết quả và các miền thử] |
+| 4 | VPN / proxy công cộng | Nhóm `vpn_proxy` trong bảng phân loại; PH tự thêm tên tệp/SHA-256 của VPN client vào danh sách ứng dụng chặn (không có danh sách hash dựng sẵn); không phải admin → không cài được driver TAP | Proxy web lạ: chấp nhận, ghi tài liệu | [NHÓM ĐIỀN: Bước: thử tải/cài một VPN client phổ biến (Standard User), thử mở một proxy web công cộng; ghi kết quả và các miền thử] |
 | 5 | Truy cập trực tiếp bằng IP | DNS không thấy truy vấn → **không có biện pháp**; WFP là hướng mở rộng | Chấp nhận | [NHÓM ĐIỀN: Bước: lấy IP của một miền bị chặn trong testset (`nslookup` qua DNS khác trên máy khác), thử truy cập `http://<IP>`; ghi kết quả (kỳ vọng theo thiết kế: vào được)] |
 | 6 | Safe Mode | Đăng ký service trong `SafeBoot\Network`; Safe Mode tối thiểu không có mạng; lần khởi động thường kế tiếp phát hiện → audit `safe_mode_boot` | Trung bình; khuyến nghị mật khẩu BIOS | [NHÓM ĐIỀN: Bước: khởi động Safe Mode, rồi Safe Mode with Networking; ghi service có chạy/DNS có bị lọc không; khởi động lại bình thường, kiểm tra audit `safe_mode_boot`] |
 | 7 | Khởi động từ USB | Ngoài khả năng phần mềm; khuyến nghị BitLocker + mật khẩu BIOS | Chấp nhận | [NHÓM ĐIỀN: ghi "không thử"/"đã thử" — nếu không thể thử trên VM thì nêu rõ lý do; không bịa kết quả] |
@@ -134,7 +134,7 @@ Cột "Kết quả thử nghiệm thực tế" phải do nhóm thử trên VM b�
 
 ## M4. Phương pháp đo hiệu năng
 
-Spec 6.2: script nằm ở `scripts/bench/`, ≥ 30 mẫu mỗi phép đo, xuất CSV. (Nhóm kiểm tra file thực tế trong thư mục này; tài liệu này không khẳng định script đã tồn tại hay chạy được.)
+Spec 6.2: script nằm ở `scripts/bench/`, ≥ 30 mẫu mỗi phép đo, xuất CSV. Cách chạy: `scripts/bench/README.md`. Script mới chỉ được chạy thử trên macOS với agent giả lập để kiểm tra script; chưa có số đo nào trên Windows. Lưu ý khi đánh giá chặn nhầm: 15/20 miền học tập trong `data/testset_domains.csv` nằm trong danh sách miễn trừ, nên phép kiểm tra chặn nhầm trên bộ này còn yếu.
 
 **Quy ước thống kê:** sắp xếp n mẫu tăng dần; p50 = giá trị ở thứ hạng ⌈0,50·n⌉; p95 = giá trị ở thứ hạng ⌈0,95·n⌉ (nearest-rank). Ghi rõ n, đơn vị, và có loại bỏ mẫu khởi động nóng hay không (nêu lý do nếu loại).
 
@@ -142,9 +142,9 @@ Spec 6.2: script nằm ở `scripts/bench/`, ≥ 30 mẫu mỗi phép đo, xuấ
 |---|---|---|---|
 | CPU/RAM agent lúc rảnh | `psutil` lấy mẫu mỗi 1s trong 5 phút (≈ 300 mẫu) cho tiến trình service (và tray) khi máy không tải | ≥ 30 | CPU % (trung bình, p50, p95), RSS MB |
 | CPU/RAM agent lúc cao điểm | Như trên khi chạy tải: ví dụ loạt truy vấn DNS liên tục + mở nhiều tiến trình (nhóm mô tả tải cụ thể đã dùng) | ≥ 30 | như trên |
-| Độ trễ DNS có/không agent | 200 truy vấn × bộ 50 miền (`data/testset_domains.csv`); so sánh khi DNS card trỏ vào proxy và khi trỏ thẳng upstream | 200 | p50, p95 (ms) |
+| Độ trễ DNS có/không agent | 200 truy vấn × bộ 60 miền (`data/testset_domains.csv`); so sánh khi DNS card trỏ vào proxy và khi trỏ thẳng upstream | 200 | p50, p95 (ms) |
 | Độ trễ áp dụng chính sách | Từ `created_at` của thay đổi đến thời điểm agent áp (giờ đã hiệu chỉnh) — kịch bản tích hợp #2 | ≥ 30 | p50, p95 (s) |
-| Độ trễ lệnh khẩn | `command.created_at` → `acked_at` (giờ đã hiệu chỉnh); mục tiêu thiết kế < 5s | ≥ 30 | p50, p95 (s) |
+| Độ trễ lệnh khẩn | Từ lúc gửi `POST /api/devices/{id}/commands` tới khi server báo `delivered: true` (script `command_latency.py`; API phụ huynh không lộ `acked_at` nên không đo được tới lúc agent thực thi xong); mục tiêu thiết kế < 5s | ≥ 30 | p50, p95 (s) |
 | Sai số đếm giờ | So với đồng hồ bấm tay trong ≥ 1 giờ liên tục; mục tiêu thiết kế ≤ ±30s/giờ | ≥ 30 phép đo hoặc nêu lý do ít hơn | sai số (s/giờ) |
 
 Cần ghi kèm điều kiện đo: cấu hình VM (số vCPU, RAM), phiên bản Windows, mạng, thời điểm.

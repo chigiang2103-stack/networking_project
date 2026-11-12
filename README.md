@@ -38,7 +38,7 @@ tests/      server, agent, agent_service, agent_tray, integration, bench; window
 
 ## Yêu cầu
 
-- **Máy chủ** (macOS/Linux): Python >= 3.11, Node >= 20, [Caddy](https://caddyserver.com) 2.x.
+- **Máy chủ** (macOS/Linux): Python >= 3.11, Node >= 22, [Caddy](https://caddyserver.com) 2.x.
 - **Máy con**: Windows 10/11 x64, Python >= 3.11 cài "for all users", tài khoản của con là **Standard User**; một tài khoản quản trị của cha mẹ để cài.
 
 ## Cài máy chủ (khoảng 10 phút)
@@ -60,7 +60,7 @@ Chạy từ gốc repo. Đổi `192.168.1.10` thành IP LAN của máy chủ.
    ```bash
    (cd server && ../.venv/bin/python seed.py --gen-env > .env && chmod 600 .env)
    ```
-   Mặc định `server/.env` không có `OGK_ORIGIN` nên `run.sh` dùng `https://ogk.lab`; không đổi nếu bạn dùng đúng tên này.
+   `seed.py --gen-env` ghi sẵn `OGK_ORIGIN=https://ogk.lab` vào `server/.env`; chỉ sửa dòng này nếu bạn dùng tên khác.
 4. Chạy server (migrate rồi nghe tại 127.0.0.1:8000), để cửa sổ này mở:
    ```bash
    server/run.sh
@@ -71,7 +71,7 @@ Chạy từ gốc repo. Đổi `192.168.1.10` thành IP LAN của máy chủ.
    ```
 6. Dashboard (cửa sổ khác):
    ```bash
-   cd dashboard && npm install && npm run build && npm run start   # cổng 3000
+   cd dashboard && npm install && npm run build && npm run start -- -H 127.0.0.1   # cổng 3000, chỉ nghe loopback; Caddy là cổng duy nhất ra LAN
    ```
 7. Caddy (cửa sổ khác; cổng 443 cần quyền root):
    ```bash
@@ -111,7 +111,7 @@ Do `server/seed.py` tạo:
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 285 passed trong khoảng 22 giây (macOS, Python 3.14)
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 319 passed trong khoảng 25 giây (macOS, Python 3.14)
 .venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 9 kịch bản
 ```
 
@@ -126,7 +126,7 @@ Do `server/seed.py` tạo:
 
 ## Tình trạng kiểm chứng (trung thực)
 
-Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 285 test):
+Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 319 test):
 - Server: xác thực, chính sách có chữ ký, ghép đôi, heartbeat, sự kiện, lệnh khẩn, yêu cầu của con, báo cáo, xóa dữ liệu.
 - Logic agent: `ogk_core` (chính sách, lịch, quota, luật tên miền/ứng dụng), `service` (bộ ép luật, DNS proxy, đồng bộ, WebSocket, netguard, Local API) với bộ giả lập Windows (`FakeWinAdapter`).
 - Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị. Chạy trên TLS thật với ghim SPKI.

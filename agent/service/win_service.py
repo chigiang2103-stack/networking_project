@@ -6,10 +6,12 @@
 """
 import argparse
 import asyncio
+import logging
 import os
 import socket
 import subprocess
 import sys
+from logging.handlers import RotatingFileHandler
 
 # pythonservice.exe nạp file này theo đường dẫn (thêm agent\service vào sys.path),
 # nên tự thêm thư mục agent để `import service.*`, `ogk_win.*` chạy được.
@@ -38,6 +40,11 @@ def _make_runtime():
     from service.config import load_config
     from service.runtime import AgentRuntime
     adapter = RealWinAdapter()
+    # WARNING trở lên vào file trong thư mục dữ liệu (ACL: trẻ không đọc được); không ghi tên miền/ứng dụng
+    handler = RotatingFileHandler(os.path.join(adapter.data_dir(), "service.log"), maxBytes=1 << 20,
+                                  backupCount=1, encoding="utf-8")
+    logging.basicConfig(level=logging.WARNING, handlers=[handler],
+                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
     return adapter, AgentRuntime(adapter, load_config(CONFIG_PATH))
 
 

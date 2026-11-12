@@ -10,15 +10,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { usePolicy } from "@/hooks/use-policy"
-import { gridToStrings, stringsToGrid, type Grid } from "@/lib/schedule"
+import { APP_GROUPS, gridToStrings, stringsToGrid, type Grid } from "@/lib/schedule"
 import type { PolicyInput } from "@/lib/types"
 
-const GROUPS: [string, string][] = [
-  ["education", "Học tập"],
-  ["entertainment", "Giải trí"],
-  ["social", "Mạng xã hội"],
-  ["game", "Trò chơi"],
-]
+const GROUPS = APP_GROUPS
 
 function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; onSave: (e: (c: PolicyInput) => PolicyInput) => Promise<boolean> }) {
   const [weekday, setWeekday] = useState(String(body.quota.weekday_min))

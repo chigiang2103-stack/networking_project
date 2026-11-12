@@ -8,7 +8,7 @@ Bản dành cho trẻ: `docs/PRIVACY_KID.md`.
 Quy ước cột "Ai xem được":
 - **PH** = phụ huynh sở hữu trẻ (vai trò `parent`; mọi truy vấn lọc theo `owner_id`, không sở hữu thì trả 404 — spec 3.5).
 - **Trẻ** = vai trò `child-view`, chỉ đọc, qua trang `/kid` (spec 3.6); chỉ thấy dữ liệu của chính mình.
-- **Admin** = vai trò `admin`.
+- **Admin** = vai trò `admin`: mới chỉ có trong mô hình dữ liệu; chưa có chức năng hay bước kiểm tra quyền nào dùng tới vai trò này.
 - **Người vận hành** = người có quyền đọc trực tiếp file DB/máy chủ (không qua ứng dụng).
 
 Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày (spec 2.4). Chỗ spec không nêu thời hạn được ghi rõ là **spec chưa quy định** — nhóm cần quyết định (xem mục 7).
@@ -68,7 +68,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `event.type` | Loại sự kiện (9 loại cố định, không mở rộng) | 90 ngày | PH, Trẻ |
 | `event.subject` | Tên ứng dụng hoặc **eTLD+1** của miền (không URL đầy đủ) | 90 ngày | PH, Trẻ |
 | `event.duration_sec` | Thời lượng, cho báo cáo top 10 | 90 ngày | PH, Trẻ |
-| `event.policy_id` | Luật nào gây ra sự kiện, để giải thích "vì sao bị chặn" (NT4) | 90 ngày | PH, Trẻ |
+| `event.policy_id` | Luật nào gây ra sự kiện, để giải thích "vì sao bị chặn" (NT4). Agent hiện **không điền** trường này (luôn rỗng) → ứng viên loại bỏ | 90 ngày | PH, Trẻ |
 | `command.id` | Khóa chính (`cmd_id`) | 90 ngày | Hệ thống |
 | `command.device_id` | Máy nhận lệnh | 90 ngày | Hệ thống |
 | `command.type` | `lock_now`/`unlock`/`add_minutes`/`wipe_local` | 90 ngày | PH |
@@ -103,13 +103,18 @@ ACL: SYSTEM + Administrators ghi. Tài khoản trẻ là Standard User.
 | `usage.day_key` | Ngày tính theo giờ tin cậy, múi giờ Asia/Ho_Chi_Minh | Spec chưa quy định thời hạn dọn; xóa bởi `wipe_local` | Dịch vụ agent; trẻ thấy qua tray/`/kid` |
 | `usage.group` | Nhóm ứng dụng (ngân sách theo nhóm) | Như trên | Như trên |
 | `usage.used_sec` | Giây đã dùng, bộ đếm quota | Như trên | Như trên |
-| `event_queue.idem_key` | UUIDv4 chống trùng khi gửi lại | Spec chưa quy định xóa dòng đã gửi; xóa bởi `wipe_local` | Dịch vụ agent |
+| `event_queue.idem_key` | UUIDv4 chống trùng khi gửi lại | Dòng đã gửi thành công bị xóa khỏi hàng đợi; phần còn lại xóa bởi `wipe_local` | Dịch vụ agent |
 | `event_queue.json` | Nội dung sự kiện chờ đồng bộ (cùng lược đồ `event`) | Như trên | Dịch vụ agent |
 | `event_queue.sent` | Cờ đã gửi | Như trên | Dịch vụ agent |
 | `clock.server_time_at_sync`, `.monotonic_at_sync` | Hai mốc để tính `trusted_now` (M6) | Ghi đè mỗi lần đồng bộ | Dịch vụ agent |
 | `clock.last_trusted_time` | Mốc không lùi khi khởi động lại offline | Ghi đè liên tục | Dịch vụ agent |
 | `secrets.device_id`, `.refresh_token`, `.policy_pubkey` | Xác thực thiết bị với server; khóa công khai kiểm chữ ký. Mã hóa DPAPI phạm vi máy | Đến khi gỡ cài đặt/thu hồi | Chỉ SYSTEM giải mã được |
 | `processed_cmds.cmd_id` | Chống thực thi lệnh hai lần | Spec chưa quy định | Dịch vụ agent |
+| `pending_requests` | Yêu cầu của trẻ (xin thêm giờ, báo chặn nhầm) chưa gửi được lên server | Xóa khi gửi xong hoặc khi server từ chối | Dịch vụ agent |
+| Tệp `tray.token` | Mã để tray gọi Local API 127.0.0.1 | Tạo lại mỗi lần service khởi động | SYSTEM, phiên đăng nhập của trẻ (chỉ đọc) |
+| Tệp `upstreams.json`, `dns_dhcp_sources.json` | Địa chỉ DNS gốc của máy và card nào dùng DHCP, để trả mạng về như cũ | Đến khi service dừng bình thường/gỡ cài đặt | SYSTEM, Administrators |
+| Tệp `service.log` (tối đa 2 × 1 MB) | Cảnh báo và lỗi của service (ví dụ sai ghim chứng chỉ); không ghi tên miền hay tên ứng dụng | Ghi đè xoay vòng; xóa khi gỡ | SYSTEM, Administrators |
+| `%LOCALAPPDATA%\OGK\tray.log` (trong hồ sơ của trẻ) | Lỗi của tray | Đến khi gỡ/xóa tay | Trẻ, Administrators |
 
 Tệp cấu hình `config.json` (`server_url`, `spki_sha256`) không chứa dữ liệu cá nhân.
 
@@ -132,7 +137,10 @@ Chặn tên miền chỉ đối chiếu *tên miền* trong truy vấn DNS; agen
   2. Server tạo `command` kiểu `wipe_local` cho mọi thiết bị của trẻ (giao qua WebSocket, hoặc qua heartbeat nếu máy offline).
   3. Agent xóa `usage` và `event_queue` trong `agent.db`.
   4. Ghi đúng **một** dòng `audit_log` cho thao tác này.
+  Lưu ý: xóa `usage` cũng đặt lại bộ đếm giờ **hôm nay** trên máy trẻ (trẻ có lại đủ hạn mức của ngày).
   Lưu ý: theo spec, thao tác này **không** xóa `audit_log`, `command`, `policy` — nhật ký còn lại tối đa 90 ngày.
+- **Chưa có tự xóa:** `session` và `enroll_code` hết hạn, các phiên bản `policy` cũ (server) và bảng `usage` (agent: mỗi ngày một dòng tổng số giây) không nằm trong tác vụ 90 ngày; chúng chỉ mất khi xóa trẻ/gỡ agent. Đây là điểm cần bổ sung nếu triển khai lâu dài.
+- **Ứng dụng nào được ghi nhận:** `app_start`/`app_stop` chỉ ghi cho ứng dụng có trong danh sách chặn/cho phép hoặc được xếp nhóm ở trang Quy tắc (service chạy ở session 0 không thấy cửa sổ nào đang mở). Vì vậy mục "ứng dụng dùng nhiều" của báo cáo chỉ gồm các ứng dụng đó.
 - **Không rời máy chủ của gia đình/nhóm:** server chạy trong LAN sau Caddy; không dùng dịch vụ phân tích, quảng cáo, đám mây hay bên thứ ba nào. Danh mục cấm của đề bài cấm gửi dữ liệu cho bên thứ ba.
 
 ## 5. Biện pháp bảo vệ (spec 5.1–5.2)

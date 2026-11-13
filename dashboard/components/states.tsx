@@ -26,7 +26,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="rounded-lg border border-dashed p-6 text-center">
+    <div className="rounded-2xl border border-dashed bg-card/60 px-6 py-10 text-center">
       <p className="font-medium">{title}</p>
       {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
     </div>

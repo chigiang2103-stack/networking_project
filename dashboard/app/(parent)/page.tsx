@@ -37,8 +37,11 @@ export default function ChildrenPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Các con của bạn</h1>
+    <div className="flex flex-col gap-8">
+      <div>
+        <h1 className="text-3xl font-bold sm:text-4xl">Các con của bạn</h1>
+        <p className="mt-1.5 text-muted-foreground">Chọn một bé để xem hôm nay và chỉnh luật dùng máy.</p>
+      </div>
       <Gate state={list}>
         {(children) =>
           children.length === 0 ? (
@@ -47,12 +50,15 @@ export default function ChildrenPage() {
             <ul className="grid gap-3 sm:grid-cols-2">
               {children.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/children/${c.id}`} className="flex min-h-14 items-center justify-between rounded-lg border bg-card p-4 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                    <span>
-                      <span className="block text-lg font-medium">{c.nickname}</span>
+                  <Link href={`/children/${c.id}`} className="group flex items-center gap-4 rounded-2xl border bg-card p-4 transition-colors hover:border-brand focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-accent-foreground">
+                      {c.nickname.trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-semibold">{c.nickname}</span>
                       <span className="text-sm text-muted-foreground">Sinh năm {c.birth_year}</span>
                     </span>
-                    <ChevronRight aria-hidden />
+                    <ChevronRight aria-hidden className="text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-brand" />
                   </Link>
                 </li>
               ))}

@@ -1,13 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Clock, ExternalLink, Lock, LockOpen, Plus, Trash2, Unplug } from "lucide-react"
 import { toast } from "sonner"
 import { useChild } from "@/components/child-context"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DayRibbon } from "@/components/day-ribbon"
 import { Empty, Gate } from "@/components/states"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,8 +16,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLoad } from "@/hooks/use-load"
 import { api, errText, send } from "@/lib/api"
-import type { Device, Report } from "@/lib/types"
-import { formatSeconds, formatVn } from "@/lib/time"
+import type { Device, Policy, Report } from "@/lib/types"
+import { formatVn } from "@/lib/time"
 import { parseMinutes } from "@/lib/minutes"
 
 type CmdType = "lock_now" | "unlock" | "add_minutes"
@@ -117,7 +118,7 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border p-4">
+    <li className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-lg font-medium">{d.name}</p>
         <Button variant="outline" onClick={() => setRevoke(true)} className="min-h-11" aria-label={`Gỡ thiết bị ${d.name}`}>
@@ -158,7 +159,7 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
         </div>
       </div>
       {sent && (
-        <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm font-medium text-brand">
           {sent}
         </p>
       )}
@@ -232,6 +233,7 @@ export default function OverviewPage() {
   const { id } = useParams<{ id: string }>()
   const today = useLoad(() => api<Report>(`/api/children/${id}/reports?range=day`), [id])
   const devices = useLoad(() => api<Device[]>(`/api/children/${id}/devices`), [id])
+  const policy = useLoad(() => api<Policy>(`/api/children/${id}/policy`), [id])
 
   async function openKid() {
     try {
@@ -243,26 +245,29 @@ export default function OverviewPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Hôm nay</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Gate state={today}>
-            {(r) => (
-              <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
-                <p className="text-3xl font-semibold">{formatSeconds(r.days[0]?.used_sec ?? 0)}</p>
-                <p className="text-sm text-muted-foreground">đã dùng máy hôm nay</p>
-                {r.pending_requests > 0 && <Badge>{r.pending_requests} yêu cầu đang chờ</Badge>}
-              </div>
+    <div className="flex flex-col gap-8">
+      <Gate state={today}>
+        {(r) => (
+          <Gate state={policy}>
+            {(p) => (
+              <DayRibbon
+                usedSec={r.days[0]?.used_sec ?? 0}
+                policy={p.body}
+                aside={
+                  r.pending_requests > 0 && (
+                    <Link href={`/children/${id}/requests`} className="inline-flex min-h-9 items-center rounded-full bg-sun-soft px-3.5 text-sm font-semibold hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                      {r.pending_requests} yêu cầu đang chờ
+                    </Link>
+                  )
+                }
+              />
             )}
           </Gate>
-        </CardContent>
-      </Card>
+        )}
+      </Gate>
 
       <section aria-labelledby="dev-h" className="flex flex-col gap-3">
-        <h2 id="dev-h" className="text-lg font-semibold">
+        <h2 id="dev-h" className="text-xl font-bold">
           Thiết bị
         </h2>
         <Gate state={devices}>

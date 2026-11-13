@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { DAYS, slotLabel, type Grid } from "@/lib/schedule"
 import { cn } from "@/lib/utils"
 
-const cell = (on: boolean) => (on ? "bg-emerald-600 dark:bg-emerald-500" : "bg-muted")
+const cell = (on: boolean) => (on ? "bg-brand" : "bg-muted")
 
 export function ScheduleGrid({ grid, onChange }: { grid: Grid; onChange: (g: Grid) => void }) {
   const [day, setDay] = useState(0)
@@ -57,7 +57,7 @@ export function ScheduleGrid({ grid, onChange }: { grid: Grid; onChange: (g: Gri
               aria-pressed={on}
               aria-label={cellLabel(day, i)}
               onClick={() => set(day, i, !on)}
-              className={cn("flex h-11 items-center justify-center rounded-md text-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none", cell(on), on ? "text-white" : "text-muted-foreground")}
+              className={cn("flex h-11 items-center justify-center rounded-md text-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none", cell(on), on ? "text-brand-foreground" : "text-muted-foreground")}
             >
               {slotLabel(i)}
             </button>

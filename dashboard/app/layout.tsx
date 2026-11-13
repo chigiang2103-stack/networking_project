@@ -1,11 +1,13 @@
-import { Geist, Geist_Mono } from "next/font/google"
+import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
+import { SmoothScroll } from "@/components/smooth-scroll"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { cn } from "@/lib/utils";
 
-const geist = Geist({subsets:['latin','vietnamese'],variable:'--font-sans'})
+// Be Vietnam Pro: drawn for Vietnamese, so stacked diacritics stay clear at small sizes.
+const sans = Be_Vietnam_Pro({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "600", "700"], variable: "--font-sans" })
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -23,9 +25,10 @@ export default function RootLayout({
     <html
       lang="vi"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
+      className={cn("antialiased", fontMono.variable, "font-sans", sans.variable)}
     >
       <body>
+        <SmoothScroll />
         <ThemeProvider>
           {children}
           <Toaster />

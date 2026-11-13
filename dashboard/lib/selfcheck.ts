@@ -20,4 +20,7 @@ assert.deepEqual(parseMinutes("15", 1, 240), { ok: true, value: 15 })
 for (const bad of ["", " ", "0", "241", "1.5", "abc"]) assert.equal(parseMinutes(bad, 1, 240).ok, false, bad)
 assert.equal(parseMinutes("4", 5, 120).ok, false)
 assert.equal(parseMinutes("120", 5, 120).ok, true)
+import { vnSlot } from "./schedule"
+assert.deepEqual(vnSlot(new Date("2026-11-13T17:40:00Z")), { day: 5, slot: 1, weekend: true }) // Sat 00:40 in Vietnam
+assert.deepEqual(vnSlot(new Date("2026-11-11T03:00:00Z")), { day: 2, slot: 20, weekend: false }) // Wed 10:00
 console.log("selfcheck ok")

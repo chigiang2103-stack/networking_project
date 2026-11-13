@@ -8,6 +8,13 @@ export const APP_GROUPS: [string, string][] = [
   ["game", "Trò chơi"],
 ]
 
+/** Where `now` falls in the 7×48 grid in Vietnam time (fixed UTC+7): Monday-first day, half-hour slot. */
+export function vnSlot(now: Date): { day: number; slot: number; weekend: boolean } {
+  const vn = new Date(now.getTime() + 7 * 3600_000)
+  const day = (vn.getUTCDay() + 6) % 7
+  return { day, slot: vn.getUTCHours() * 2 + (vn.getUTCMinutes() >= 30 ? 1 : 0), weekend: day >= 5 }
+}
+
 export function stringsToGrid(rows: string[]): Grid {
   return Array.from({ length: 7 }, (_, d) => Array.from({ length: 48 }, (_, i) => rows[d]?.[i] === "1"))
 }

@@ -29,15 +29,15 @@ export default function ChildLayout({ children }: { children: React.ReactNode })
     <Gate state={child}>
       {(c) => (
         <ChildContext.Provider value={c}>
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-6">
             <div>
               <Link href="/" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
                 <ArrowLeft className="size-4" aria-hidden /> Tất cả các con
               </Link>
-              <h1 className="text-2xl font-semibold">{c.nickname}</h1>
+              <h1 className="text-3xl font-bold sm:text-4xl">{c.nickname}</h1>
             </div>
-            <nav aria-label="Mục của trẻ" className="-mx-4 overflow-x-auto px-4">
-              <ul className="flex w-max gap-1 border-b">
+            <nav aria-label="Mục của trẻ" className="-mx-4 overflow-x-auto px-4 py-1">
+              <ul className="flex w-max gap-1 rounded-full bg-muted p-1">
                 {TABS.map(([suffix, label]) => {
                   const href = base + suffix
                   const active = pathname === href
@@ -47,8 +47,8 @@ export default function ChildLayout({ children }: { children: React.ReactNode })
                         href={href}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex min-h-11 items-center border-b-2 px-3 text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                          active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                          "flex min-h-11 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                          active ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {label}

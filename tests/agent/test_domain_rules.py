@@ -84,3 +84,18 @@ def test_categories_csv_quality():
     inapp = [r["domain"] for r in rows if r["category"] == "inappropriate"]
     assert len(inapp) >= 15 and all(d.endswith(".example") for d in inapp)
     assert sum(r["category"] == "education" for r in rows) >= 60
+
+
+def test_blocking_a_group_also_blocks_its_safesearch_site():
+    # youtube.com is "entertainment": SafeSearch must not be a way around a blocked group
+    assert decide("www.youtube.com", pol(block_categories=["entertainment"]), CATS).action == "block"
+    assert decide("www.youtube.com", pol(block_categories=["entertainment"], allow=["youtube.com"]), CATS).action == "cname"
+    assert decide("www.youtube.com", pol(), CATS).action == "cname"
+
+
+def test_limited_category_blocks_only_when_its_budget_is_used_up():
+    p = pol(limit_categories=["entertainment"])
+    assert decide("youtube.com", p, CATS).action == "cname"
+    d = decide("youtube.com", p, CATS, {"entertainment"})
+    assert d.action == "block" and "hết giờ" in d.reason
+    assert decide("youtube.com", pol(), CATS, {"entertainment"}).action == "cname"  # not limited

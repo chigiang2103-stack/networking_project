@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from ogk_core.screentime import ScreenTime
 
@@ -103,3 +103,15 @@ def test_short_quota_gives_one_warning_not_three():
         seen += st.tick(1, day=D, unlocked=True, idle_sec=0, groups_running=set(), quota=q,
                         is_weekend=False).warnings
     assert seen == [5, 1]  # "10 phút" is never announced for a 3-minute day
+
+
+def test_lift_limit_today_never_locks_but_keeps_counting():
+    st = ScreenTime()
+    q = {"weekday_min": 1, "weekend_min": 1, "groups": {"game": 1}}
+    st.lift_limit(D)
+    for _ in range(300):
+        r = st.tick(1, day=D, unlocked=True, idle_sec=0, groups_running={"game"}, quota=q, is_weekend=False)
+    assert r.state == "ok" and r.remaining_sec is None and not r.blocked_groups
+    assert st.used_today_sec == 300
+    nxt = st.tick(1, day=D + timedelta(days=1), unlocked=True, idle_sec=0, groups_running=set(), quota=q, is_weekend=False)
+    assert nxt.remaining_sec == 59  # the next day has its limit again

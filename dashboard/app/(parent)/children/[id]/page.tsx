@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { Clock, ExternalLink, Lock, LockOpen, Plus, Trash2, Unplug } from "lucide-react"
+import { Clock, Coffee, ExternalLink, Infinity as NoLimit, Lock, LockOpen, Plus, Trash2, Unplug } from "lucide-react"
 import { toast } from "sonner"
 import { useChild } from "@/components/child-context"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -20,7 +20,7 @@ import type { Device, Policy, Report } from "@/lib/types"
 import { formatVn } from "@/lib/time"
 import { parseMinutes } from "@/lib/minutes"
 
-type CmdType = "lock_now" | "unlock" | "add_minutes"
+type CmdType = "lock_now" | "unlock" | "add_minutes" | "take_break" | "lift_limit"
 
 function Enroll({ childId }: { childId: string }) {
   const [ok, setOk] = useState(false)
@@ -96,6 +96,7 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
         if (!m.ok) return toast.error(m.error)
         body = { type, minutes: m.value }
       }
+      if (type === "take_break") body = { type, minutes: 15 }
       const r = await send<{ id: number; delivered: boolean }>(`/api/devices/${d.id}/commands`, "POST", body)
       setSent(r.delivered ? "Đã gửi tới máy" : "Sẽ gửi khi máy online")
     } catch (e) {
@@ -146,6 +147,12 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
         <Button variant="outline" onClick={() => cmd("unlock")} className="min-h-11">
           <LockOpen aria-hidden /> Mở khóa
         </Button>
+        <Button variant="outline" onClick={() => cmd("take_break")} className="min-h-11" title="Khóa máy 15 phút rồi tự mở lại">
+          <Coffee aria-hidden /> Cho nghỉ 15 phút
+        </Button>
+        <Button variant="outline" onClick={() => cmd("lift_limit")} className="min-h-11" title="Không giới hạn số phút hôm nay; khung giờ vẫn giữ">
+          <NoLimit aria-hidden /> Bỏ giới hạn hôm nay
+        </Button>
         <div className="flex items-end gap-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`min-${d.id}`} className="text-xs">
@@ -158,6 +165,7 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
           </Button>
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">Mọi lệnh đều hiện thông báo trên máy của con. Mất mạng thì máy vẫn áp đúng luật đã lưu.</p>
       {sent && (
         <p role="status" className="text-sm font-medium text-brand">
           {sent}
@@ -252,6 +260,7 @@ export default function OverviewPage() {
             {(p) => (
               <DayRibbon
                 usedSec={r.days[0]?.used_sec ?? 0}
+                limitSec={r.limit_today_sec}
                 policy={p.body}
                 aside={
                   r.pending_requests > 0 && (

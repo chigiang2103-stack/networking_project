@@ -88,7 +88,7 @@ Số dòng "chính trẻ là kẻ tấn công": 2, 3, 7, 9, 11 (5 dòng). Số d
 | 10 | Phiên | Chống CSRF | `X-CSRF-Token` + kiểm tra `Origin` cho POST/PUT/PATCH/DELETE | Đã thiết kế | `[NHÓM ĐIỀN]` |
 | 11 | Kiểm soát truy cập | Kiểm tra quyền ở phía server, mặc định từ chối | 2 vai trò đang dùng (`parent`, `child-view`), kiểm tra tại tầng truy vấn; vai trò `admin` mới chỉ có trong mô hình dữ liệu, chưa có chức năng nào | Đã thiết kế | `[NHÓM ĐIỀN]` |
 | 12 | Kiểm soát truy cập | Chống IDOR | `owner_id` trong `WHERE`; 404 | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 13 | Kiểm soát truy cập | Vai trò chỉ đọc không ghi được | `child-view` chỉ đọc (`/api/kid/*`) | Đã thiết kế | `[NHÓM ĐIỀN]` |
+| 13 | Kiểm soát truy cập | Vai trò hạn chế chỉ làm được việc của mình | `child-view` chỉ đọc dữ liệu của chính trẻ và chỉ ghi được sự đồng ý + yêu cầu của chính trẻ (`/api/kid/consent`, `/api/kid/requests`; cookie SameSite=Lax + kiểm tra `Origin`); không sửa được luật, không gọi được API phụ huynh | Đã thiết kế | `[NHÓM ĐIỀN]` |
 | 14 | Kiểm soát truy cập | Thu hồi quyền hiệu lực ngay | `device.revoked_at`; token bị từ chối | Đã thiết kế | `[NHÓM ĐIỀN]` |
 | 15 | Kiểm tra đầu vào | Kiểm tra và ràng buộc dữ liệu đầu vào phía server | Lược đồ kiểm tra dữ liệu (`server/app/schemas.py`); `events[≤100]` | Đã thiết kế | `[NHÓM ĐIỀN]` |
 | 16 | Kiểm tra đầu vào | Truy vấn tham số hóa, chống SQL injection | SQLAlchemy 2 (ORM/bind parameters) | Đã thiết kế | `[NHÓM ĐIỀN]` |

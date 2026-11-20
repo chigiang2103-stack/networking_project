@@ -65,7 +65,7 @@ def test_kid_cookie_cannot_call_parent_api_401(client, parent_client, device):
 
 def test_kid_has_no_write_routes(client, parent_client, device):
     client.post("/api/kid/session", json={"token": _link(parent_client, device)})
-    for path in ("today", "week", "audit"):
+    for path in ("today", "week", "audit", "me"):
         assert client.post(f"/api/kid/{path}").status_code == 405
         assert client.delete(f"/api/kid/{path}").status_code == 405
 
@@ -76,3 +76,58 @@ def test_kid_cookie_flags(client, parent_client, device):
     assert sc.startswith("ogk_kid=")
     for flag in ("httponly", "secure", "samesite=lax", "max-age=43200"):
         assert flag in sc
+
+
+KID_ORIGIN = {"Origin": "https://testserver"}
+
+
+def test_kid_consent_recorded_once_and_visible_to_parent(client, parent_client, device):
+    client.post("/api/kid/session", json={"token": _link(parent_client, device)})
+    assert client.get("/api/kid/me").json()["consent_at"] is None
+    assert client.post("/api/kid/consent").status_code == 403  # no Origin header
+    first = client.post("/api/kid/consent", headers=KID_ORIGIN).json()["consent_at"]
+    assert client.post("/api/kid/consent", headers=KID_ORIGIN).json()["consent_at"] == first
+    child = parent_client.get(f"/api/children/{device['child_id']}").json()
+    assert child["consent_at"] == first
+    acts = [i["action"] for i in parent_client.get(f"/api/children/{device['child_id']}/audit").json()["items"]]
+    assert acts.count("child.consent") == 1
+
+
+def test_kid_web_request_reaches_parent_and_approval_sends_minutes(client, parent_client, device, db):
+    from app import models as m
+    client.post("/api/kid/session", json={"token": _link(parent_client, device)})
+    r = client.post("/api/kid/requests", headers=KID_ORIGIN,
+                    json={"type": "more_time", "subject": "Con làm nốt bài tập nhóm", "minutes": 30})
+    assert r.status_code == 201, r.text
+    assert client.post("/api/kid/requests", json={"type": "more_time", "subject": "x", "minutes": 15}).status_code == 403
+    assert client.post("/api/kid/requests", headers=KID_ORIGIN,
+                       json={"type": "wrong_block", "subject": "https://a.example/x"}).status_code == 422
+    rid = r.json()["id"]
+    pending = parent_client.get(f"/api/children/{device['child_id']}/requests").json()
+    assert pending[0]["id"] == rid and pending[0]["subject"] == "Con làm nốt bài tập nhóm"
+    ok = parent_client.patch(f"/api/requests/{rid}", json={"status": "approved", "reply": "Ừ con"})
+    assert ok.status_code == 200
+    mine = client.get("/api/kid/requests").json()
+    assert mine[0]["status"] == "approved" and mine[0]["reply"] == "Ừ con"
+    cmd = db.query(m.Command).filter_by(device_id=device["device_id"], type="add_minutes").one()
+    assert cmd.minutes == 30
+    me = client.get("/api/kid/me").json()
+    pol = parent_client.get(f"/api/children/{device['child_id']}/policy").json()["body"]["quota"]
+    assert me["limit_sec"] in ((pol["weekday_min"] + 30) * 60, (pol["weekend_min"] + 30) * 60)
+
+
+def test_kid_request_without_device_409(client, parent_client):
+    cid = parent_client.post("/api/children", json={"nickname": "Bin", "birth_year": 2016}).json()["id"]
+    r = parent_client.post(f"/api/children/{cid}/kid-link")
+    client.post("/api/kid/session", json={"token": _token(r.json()["url"])})
+    assert client.get("/api/kid/me").json()["has_device"] is False
+    r = client.post("/api/kid/requests", headers=KID_ORIGIN, json={"type": "more_time", "subject": "x", "minutes": 15})
+    assert r.status_code == 409
+
+
+def test_lift_limit_today_shows_no_limit_to_kid(client, parent_client, device):
+    client.post("/api/kid/session", json={"token": _link(parent_client, device)})
+    assert client.get("/api/kid/me").json()["limit_sec"] is not None
+    r = parent_client.post(f"/api/devices/{device['device_id']}/commands", json={"type": "lift_limit"})
+    assert r.status_code == 200
+    assert client.get("/api/kid/me").json()["limit_sec"] is None

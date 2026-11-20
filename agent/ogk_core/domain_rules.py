@@ -1,4 +1,6 @@
-"""DNS decision order (spec 4.1): exempt, canary, DoH, SafeSearch, allow, block/category, forward."""
+"""DNS decision order (spec 4.1): exempt, canary, DoH, allow, block/category/used-up limited
+category, SafeSearch, forward. Blocking comes before SafeSearch so that blocking a group also
+blocks its SafeSearch sites (youtube.com is "entertainment"); allow still beats block."""
 import csv
 from dataclasses import dataclass
 
@@ -48,7 +50,8 @@ def _category(q: str, categories: dict[str, str]) -> str | None:
     return next((categories[s] for s in _suffixes(q) if s in categories), None)
 
 
-def decide(qname: str, policy_body: dict, categories: dict[str, str]) -> Decision:
+def decide(qname: str, policy_body: dict, categories: dict[str, str],
+           blocked_groups: frozenset[str] | set[str] = frozenset()) -> Decision:
     q = qname.lower().rstrip(".")
     d = policy_body["domains"]
     cat = _category(q, categories)
@@ -58,13 +61,15 @@ def decide(qname: str, policy_body: dict, categories: dict[str, str]) -> Decisio
         return Decision("nxdomain", reason="Chặn DNS mã hóa")
     if d.get("block_doh") and (_in(q, DOH_ENDPOINTS) or cat == "doh"):
         return Decision("nxdomain", category="doh", reason="Chặn DNS mã hóa")
-    if d.get("safesearch") and q in SAFESEARCH:
+    if not _in(q, {x.lower() for x in d.get("allow", [])}):
+        if _in(q, {x.lower() for x in d.get("block", [])}):
+            return Decision("block", category=cat, reason="Phụ huynh đã chặn trang này")
+        if cat in d.get("block_categories", []):
+            return Decision("block", category=cat,
+                            reason=f"Trang này thuộc nhóm {CATEGORY_LABELS.get(cat, cat)}")
+        if cat in d.get("limit_categories", []) and cat in blocked_groups:
+            return Decision("block", category=cat,
+                            reason=f"Hôm nay em đã dùng hết giờ cho nhóm {CATEGORY_LABELS.get(cat, cat)}")
+    if d.get("safesearch") and q in SAFESEARCH:  # also for allowed names: allow ≠ unfiltered
         return Decision("cname", target=SAFESEARCH[q], category=cat)
-    if _in(q, {x.lower() for x in d.get("allow", [])}):
-        return Decision("forward", category=cat)
-    if _in(q, {x.lower() for x in d.get("block", [])}):
-        return Decision("block", category=cat, reason="Phụ huynh đã chặn trang này")
-    if cat in d.get("block_categories", []):
-        return Decision("block", category=cat,
-                        reason=f"Trang này thuộc nhóm {CATEGORY_LABELS.get(cat, cat)}")
     return Decision("forward", category=cat)

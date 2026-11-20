@@ -7,6 +7,9 @@ const LABELS: Record<string, string> = {
   "command.lock_now": "Khóa máy ngay",
   "command.unlock": "Mở khóa máy",
   "command.add_minutes": "Cho thêm giờ",
+  "command.take_break": "Cho nghỉ giải lao",
+  "command.lift_limit": "Bỏ giới hạn thời gian hôm nay",
+  "child.consent": "Con xác nhận đã hiểu và đồng ý dùng OGK",
   "request.resolve": "Xử lý yêu cầu của trẻ",
   "child.data_wipe": "Xóa dữ liệu của trẻ",
   uninstall: "Gỡ cài đặt ứng dụng",
@@ -21,6 +24,7 @@ export const actionLabel = (a: string) => LABELS[a] ?? a
 export function actorLabel(actor: string): string {
   if (actor.startsWith("parent:")) return "Phụ huynh"
   if (actor.startsWith("device:")) return "Máy của trẻ"
+  if (actor.startsWith("child:")) return "Con"
   if (actor === "system") return "Hệ thống"
   return actor
 }
@@ -50,7 +54,7 @@ const SYSTEM_KEYS = ["version", "issued_at", "author", "schema", "child_id", "ex
 
 /** Plain-language sentence about an audit item, for the child. */
 export function kidSentence(a: { action: string; actor: string; old: unknown; new: unknown }): string {
-  const who = a.actor.startsWith("parent:") ? "Bố/Mẹ" : "Ứng dụng OGK"
+  const who = a.actor.startsWith("parent:") ? "Bố/Mẹ" : a.actor.startsWith("child:") ? "Em" : "Ứng dụng OGK"
   if (a.action === "policy.update") {
     const o = (a.old ?? {}) as Record<string, unknown>
     const n = (a.new ?? {}) as Record<string, unknown>
@@ -64,6 +68,9 @@ export function kidSentence(a: { action: string; actor: string; old: unknown; ne
     "command.lock_now": "đã khóa máy",
     "command.unlock": "đã mở khóa máy",
     "command.add_minutes": "đã cho em thêm giờ",
+    "command.take_break": "đã cho em nghỉ giải lao",
+    "command.lift_limit": "đã bỏ giới hạn thời gian hôm nay",
+    "child.consent": "đã đọc và đồng ý dùng OGK",
     "device.revoke": "đã gỡ một máy khỏi OGK",
     "request.resolve": "đã trả lời yêu cầu của em",
     "child.data_wipe": "đã xóa dữ liệu dùng máy của em",

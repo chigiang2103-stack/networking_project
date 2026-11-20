@@ -2,12 +2,13 @@
 
 import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, CircleCheck, CircleDashed } from "lucide-react"
 import { ChildContext } from "@/components/child-context"
 import { Gate } from "@/components/states"
 import { useLoad } from "@/hooks/use-load"
 import { api } from "@/lib/api"
 import type { Child } from "@/lib/types"
+import { formatVnDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -35,6 +36,15 @@ export default function ChildLayout({ children }: { children: React.ReactNode })
                 <ArrowLeft className="size-4" aria-hidden /> Tất cả các con
               </Link>
               <h1 className="text-3xl font-bold sm:text-4xl">{c.nickname}</h1>
+              {c.consent_at ? (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <CircleCheck className="size-4 text-brand" aria-hidden /> {c.nickname} đã đọc và đồng ý dùng OGK ngày {formatVnDate(c.consent_at)}
+                </p>
+              ) : (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <CircleDashed className="size-4" aria-hidden /> {c.nickname} chưa xác nhận đã hiểu OGK. Mở &quot;Màn hình của con&quot; ở trang Tổng quan để bé đọc và bấm đồng ý.
+                </p>
+              )}
             </div>
             <nav aria-label="Mục của trẻ" className="-mx-4 overflow-x-auto px-4 py-1">
               <ul className="flex w-max gap-1 rounded-full bg-muted p-1">

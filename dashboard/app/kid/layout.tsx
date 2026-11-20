@@ -2,22 +2,24 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { BookOpen, Clock, ShieldCheck } from "lucide-react"
+import { BookOpen, ShieldCheck, Sun } from "lucide-react"
+import { kidFont } from "@/lib/kid-font"
 import { cn } from "@/lib/utils"
 
+
 const TABS = [
-  ["/kid", "Hôm nay", Clock],
+  ["/kid", "Hôm nay", Sun],
   ["/kid/luat", "Luật", BookOpen],
-  ["/kid/quyen-rieng-tu", "Riêng tư", ShieldCheck],
+  ["/kid/quyen-rieng-tu", "OGK làm gì?", ShieldCheck],
 ] as const
 
 export default function KidLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   return (
-    <div className="min-h-svh bg-amber-50 text-stone-900 dark:bg-stone-900 dark:text-amber-50">
-      <main className="mx-auto max-w-2xl px-4 pt-6 pb-28 text-lg leading-relaxed">{children}</main>
-      <nav aria-label="Màn hình của em" className="fixed inset-x-0 bottom-0 border-t-2 border-amber-300 bg-amber-100 dark:border-amber-700 dark:bg-stone-800">
-        <ul className="mx-auto flex max-w-2xl">
+    <div className={cn(kidFont.variable, "min-h-svh bg-kid-bg text-kid-ink")}>
+      <main className="mx-auto max-w-2xl px-4 pt-6 pb-32 text-lg leading-relaxed">{children}</main>
+      <nav aria-label="Màn hình của em" className="fixed inset-x-0 bottom-0 z-40 px-3 pb-3">
+        <ul className="mx-auto flex max-w-2xl gap-1 rounded-[26px] border-2 border-kid-line bg-kid-card p-1.5 shadow-[0_8px_24px_-12px_rgb(16_38_59/0.35)]">
           {TABS.map(([href, label, Icon]) => {
             const active = pathname === href
             return (
@@ -25,7 +27,10 @@ export default function KidLayout({ children }: { children: React.ReactNode }) {
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={cn("flex min-h-16 flex-col items-center justify-center gap-0.5 text-base font-semibold focus-visible:ring-4 focus-visible:ring-orange-500 focus-visible:outline-none", active ? "bg-orange-500 text-white" : "text-stone-800 dark:text-amber-100")}
+                  className={cn(
+                    "flex min-h-14 flex-col items-center justify-center rounded-[20px] text-base font-bold transition-colors focus-visible:ring-4 focus-visible:ring-kid-grape/40 focus-visible:outline-none",
+                    active ? "bg-kid-grape text-kid-grape-ink" : "text-kid-muted hover:text-kid-ink",
+                  )}
                 >
                   <Icon className="size-6" aria-hidden /> {label}
                 </Link>

@@ -92,3 +92,13 @@ def test_domain_with_scheme_422(parent_client):
     cid = _mk(parent_client)
     d = {"block": ["https://a.vn"], "allow": [], "block_categories": [], "safesearch": True, "block_doh": True}
     assert _put(parent_client, cid, 1, domains=d).status_code == 422
+
+
+def test_category_cannot_be_blocked_and_limited(parent_client):
+    cid = _mk(parent_client)
+    dom = json.load(open("data/default_policy.json"))["domains"]
+    bad = _put(parent_client, cid, 1, domains={**dom, "block_categories": ["social"], "limit_categories": ["social"]})
+    assert bad.status_code == 422
+    assert _put(parent_client, cid, 1, domains={**dom, "limit_categories": ["inappropriate"]}).status_code == 422
+    ok = _put(parent_client, cid, 1, domains={**dom, "block_categories": [], "limit_categories": ["social"]})
+    assert ok.status_code == 200, ok.text

@@ -59,4 +59,5 @@ def delete_child(db: Session, owner_id: int, child_id: int, ip: str | None = Non
 
 def to_out(c: m.Child, settings: Settings) -> dict:
     return {"id": c.id, "nickname": field_crypto.decrypt(settings.data_key, c.nickname_enc),
-            "birth_year": c.birth_year}
+            "birth_year": c.birth_year,
+            "consent_at": c.consent_at.strftime("%Y-%m-%dT%H:%M:%SZ") if c.consent_at else None}

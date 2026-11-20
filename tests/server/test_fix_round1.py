@@ -194,7 +194,8 @@ def test_birth_year_bounds(parent_client):
 
 
 # 11
-_EXCLUDED = {"/api/auth/login", "/api/enroll", "/api/kid/session"}
+# kid writes are guarded by the kid cookie + Origin instead (tests/server/test_kid.py)
+_EXCLUDED = {"/api/auth/login", "/api/enroll", "/api/kid/session", "/api/kid/consent", "/api/kid/requests"}
 
 
 def _write_routes(app):

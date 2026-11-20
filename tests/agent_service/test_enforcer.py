@@ -32,7 +32,7 @@ def make(tmp_path, adapter, store, clock, fc, notices, audit, events, policy=Non
     p.write_text(json.dumps(body))
     pm = PolicyManager(store, clock, str(p), notices, audit.add)
     st = ScreenTime()
-    cmds = CommandHandler(store, st, events)
+    cmds = CommandHandler(store, st, events, now=clock.now)
     idle = IdleTracker(fc.monotonic)
     enf = Enforcer(adapter, pm, st, cmds, events, notices, store, clock, idle, monotonic=fc.monotonic, executor=SyncExec())
     return enf, st, cmds, idle
@@ -264,3 +264,34 @@ def test_sha_rule_arriving_later_catches_renamed_running_exe(env, adapter, store
     run(enf, fc, 3)
     assert 30 in adapter.killed and "blocked_app" in types(store)
     assert any(n["kind"] == "blocked_app" for n in notices.drain())
+
+
+def test_take_break_locks_then_reopens_by_itself(tmp_path, adapter, store, clock, fc, notices, audit, events):
+    enf, _, cmds, _ = make(tmp_path, adapter, store, clock, fc, notices, audit, events)
+    run(enf, fc, 1)
+    assert cmds.handle({"cmd_id": 7, "type": "take_break", "minutes": 1})
+    run(enf, fc, 3)
+    assert adapter.disconnected and any("nghỉ" in n["message"] for n in notices.drain())
+    assert CommandHandler(store, enf.st, events, now=clock.now).break_until == cmds.break_until  # survives restart
+    adapter.disconnected.clear()
+    run(enf, fc, 61)
+    assert enf.status_info["state"] != "locked"
+    adapter.disconnected.clear()
+    run(enf, fc, 3)
+    assert adapter.disconnected == []
+
+
+def test_lift_limit_tells_the_child_once(env, fc, notices):
+    enf, st, cmds, _ = env({"quota": {"weekday_min": 1, "weekend_min": 1, "groups": {}}})
+    cmds.handle({"cmd_id": 8, "type": "lift_limit"})
+    run(enf, fc, 120)
+    titles = [n["title"] for n in notices.drain()]
+    assert titles.count("Hôm nay không giới hạn giờ") == 1 and enf.status_info["remaining_sec"] is None
+    assert enf.status_info["state"] == "ok"
+
+
+def test_limited_web_group_counts_and_blocks(env, fc):
+    enf, st, _, _ = env({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {"social": 1}}})
+    enf.web_groups = lambda: {"social"}
+    run(enf, fc, 61)
+    assert enf.blocked_groups == {"social"}

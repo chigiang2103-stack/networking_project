@@ -21,6 +21,8 @@ Domain = Annotated[
 Domain_adapter = TypeAdapter(Domain)
 Category = Literal["education", "entertainment", "social", "game", "inappropriate",
                    "uncategorized", "vpn_proxy", "doh"]
+# "Hạn chế": vào được nhưng tính vào ngân sách nhóm cùng tên (quota.groups); chỉ 4 nhóm có ngân sách
+LimitCategory = Literal["education", "entertainment", "social", "game"]
 Minutes = Annotated[int, Field(ge=0, le=1440)]
 
 
@@ -49,8 +51,15 @@ class Domains(_Strict):
     block: list[Domain] = []
     allow: list[Domain] = []
     block_categories: list[Category] = []
+    limit_categories: list[LimitCategory] = []
     safesearch: bool = True
     block_doh: bool = True
+
+    @model_validator(mode="after")
+    def _one_level(self):
+        if set(self.block_categories) & set(self.limit_categories):
+            raise ValueError("một nhóm không thể vừa Chặn vừa Hạn chế")
+        return self
 
 
 class PolicyIn(_Strict):
@@ -98,13 +107,14 @@ class RefreshIn(_Strict):
 
 
 class CommandIn(_Strict):
-    type: Literal["lock_now", "unlock", "add_minutes"]
+    # take_break: khóa máy N phút rồi tự mở; lift_limit: bỏ hạn mức thời gian của riêng hôm nay
+    type: Literal["lock_now", "unlock", "add_minutes", "take_break", "lift_limit"]
     minutes: Annotated[int, Field(ge=1, le=240)] | None = None
 
     @model_validator(mode="after")
     def _need_minutes(self):
-        if self.type == "add_minutes" and self.minutes is None:
-            raise ValueError("add_minutes cần số phút")
+        if self.type in ("add_minutes", "take_break") and self.minutes is None:
+            raise ValueError(f"{self.type} cần số phút")
         return self
 
 

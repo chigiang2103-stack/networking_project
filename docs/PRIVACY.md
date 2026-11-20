@@ -7,7 +7,7 @@ Bản dành cho trẻ: `docs/PRIVACY_KID.md`.
 
 Quy ước cột "Ai xem được":
 - **PH** = phụ huynh sở hữu trẻ (vai trò `parent`; mọi truy vấn lọc theo `owner_id`, không sở hữu thì trả 404 — spec 3.5).
-- **Trẻ** = vai trò `child-view`, chỉ đọc, qua trang `/kid` (spec 3.6); chỉ thấy dữ liệu của chính mình.
+- **Trẻ** = vai trò `child-view`, qua trang `/kid` (spec 3.6): chỉ thấy dữ liệu của chính mình; chỉ gửi được yêu cầu của mình (xin thêm giờ, báo chặn nhầm) và xác nhận đã hiểu OGK.
 - **Admin** = vai trò `admin`: mới chỉ có trong mô hình dữ liệu; chưa có chức năng hay bước kiểm tra quyền nào dùng tới vai trò này.
 - **Người vận hành** = người có quyền đọc trực tiếp file DB/máy chủ (không qua ứng dụng).
 
@@ -32,6 +32,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `child.id` | Khóa chính hồ sơ trẻ | Đến khi PH xóa trẻ (`DELETE /api/children/{id}`) | Hệ thống |
 | `child.parent_id` | Quyền sở hữu, chống IDOR | Như trên | Hệ thống |
 | `child.nickname_enc` | Tên gọi của trẻ để hiển thị; mã hóa AES-GCM, không dùng họ tên thật | Như trên | PH, Trẻ (của mình) |
+| `child.consent_at` | Thời điểm trẻ bấm "Em đã hiểu và đồng ý" lần đầu: bằng chứng đã giải thích và trẻ đồng ý (NĐ 13/2023) | Như trên | PH, Trẻ |
 | `child.birth_year` | Chỉ **năm sinh** (không ngày/tháng): chọn chính sách theo độ tuổi và từ chối khi cho thấy ≥ 18 tuổi (chống lạm dụng, spec 5.3 dòng 10) | Như trên | PH |
 | `child.created_at` | Ngày tạo hồ sơ | Như trên | PH |
 | `daily_usage.device_id`, `.day` | Khóa (thiết bị, ngày) cho biểu đồ thời lượng | 90 ngày; xóa khi "Xóa toàn bộ dữ liệu của con tôi" | PH, Trẻ |
@@ -151,7 +152,7 @@ Chặn tên miền chỉ đối chiếu *tên miền* trong truy vấn DNS; agen
 | Mã hóa trường nhạy cảm | AES-GCM cho `child.nickname_enc`, `kid_request.reply_enc` (khóa `OGK_DATA_KEY`, không hardcode) |
 | Bí mật phía agent | DPAPI phạm vi máy cho `secrets`; ACL thư mục `ProgramData\OGK` |
 | Băm bí mật | Mật khẩu argon2id (≥ 10 ký tự); mã ghép, token phiên, refresh token chỉ lưu băm; `fingerprint_hash` là băm có salt |
-| Phân quyền 3 vai trò | `parent` / `child-view` (chỉ đọc) / `admin`; kiểm tra sở hữu ở tầng truy vấn |
+| Phân quyền 3 vai trò | `parent` / `child-view` (đọc + gửi yêu cầu, xác nhận của chính trẻ) / `admin`; kiểm tra sở hữu ở tầng truy vấn |
 | Chính sách ký | Ed25519, khóa riêng ở biến môi trường `OGK_POLICY_SK` |
 
 Trạng thái kiểm thử các biện pháp này: xem `docs/THREATMODEL.md` (cột "Đã kiểm thử").
@@ -165,12 +166,12 @@ Trạng thái kiểm thử các biện pháp này: xem `docs/THREATMODEL.md` (c�
 | Luật Trẻ em 2016 (Luật số 102/2016/QH13) `[cần đối chiếu số hiệu]` | Quyền được bảo vệ bí mật đời sống riêng tư của trẻ; trẻ có quyền được tham gia ý kiến vào việc liên quan đến mình; cha mẹ có trách nhiệm bảo vệ, chăm sóc trẻ (số điều cụ thể: `[cần đối chiếu văn bản gốc]`) | Chỉ thu siêu dữ liệu, không thu nội dung (mục 3); màn hình `/kid` và nhật ký luật cho trẻ xem (NT5); nút "Xin thêm giờ"/"Em nghĩ trang này bị chặn nhầm" (NT3, `kid_request`) |
 | Nghị định 56/2017/NĐ-CP (hướng dẫn Luật Trẻ em, có quy định bảo vệ trẻ em trên môi trường mạng) | Trách nhiệm của gia đình, nhà trường, doanh nghiệp trong bảo vệ trẻ em trên môi trường mạng; Tổng đài quốc gia bảo vệ trẻ em 111 (số điều: `[cần đối chiếu văn bản gốc]`) | Danh sách miễn chặn vĩnh viễn gồm Tổng đài 111, cổng thông tin trường học, dịch vụ cứu hộ (`ogk_core/exempt.py`, NT6); lọc nhóm `inappropriate`, SafeSearch; `PRIVACY_KID.md` nêu số 111 |
 | Luật An ninh mạng 2018 (Luật số 24/2018/QH14) `[cần đối chiếu số hiệu]` | Bảo vệ thông tin cá nhân trên không gian mạng; hành vi bị cấm như thu thập, sử dụng thông tin trái phép (số điều: `[cần đối chiếu văn bản gốc]`) | Không thu thập ngoài phạm vi nêu ở mục 1–2; không gửi dữ liệu ra ngoài; không ẩn agent; không có chức năng nghe lén/ghi phím/chụp màn hình |
-| Nghị định 13/2023/NĐ-CP (bảo vệ dữ liệu cá nhân) | Nguyên tắc xử lý dữ liệu cá nhân (đồng ý, mục đích rõ ràng, tối thiểu, bảo mật); với dữ liệu của trẻ em cần có sự đồng ý của cha mẹ/người giám hộ, và của trẻ từ đủ 7 tuổi trở lên (điều khoản cụ thể: `[cần đối chiếu văn bản gốc]`); quyền của chủ thể dữ liệu như được biết, truy cập, xóa | (a) Mã ghép đôi chỉ tạo sau khi PH xác nhận là người giám hộ → ghi `enroll_code.guardian_confirmed` = điểm ghi nhận đồng ý của cha mẹ; (b) thông báo khi agent khởi động + biểu tượng khay + màn hình "Ứng dụng này ghi nhận gì về em" = cung cấp thông tin cho trẻ; (c) bảng ở mục 1–2 = mục đích rõ ràng và tối thiểu; (d) quyền xem = báo cáo + `/kid`; quyền xóa = nút xóa (mục 4) và job 90 ngày; (e) chỉ lưu `birth_year` |
+| Nghị định 13/2023/NĐ-CP (bảo vệ dữ liệu cá nhân) | Nguyên tắc xử lý dữ liệu cá nhân (đồng ý, mục đích rõ ràng, tối thiểu, bảo mật); với dữ liệu của trẻ em cần có sự đồng ý của cha mẹ/người giám hộ, và của trẻ từ đủ 7 tuổi trở lên (điều khoản cụ thể: `[cần đối chiếu văn bản gốc]`); quyền của chủ thể dữ liệu như được biết, truy cập, xóa | (a) Mã ghép đôi chỉ tạo sau khi PH xác nhận là người giám hộ → ghi `enroll_code.guardian_confirmed` = điểm ghi nhận đồng ý của cha mẹ; trẻ bấm "Em đã hiểu và đồng ý" → `child.consent_at` = điểm ghi nhận đồng ý của trẻ; (b) thông báo khi agent khởi động + biểu tượng khay + màn hình "Ứng dụng này ghi nhận gì về em" = cung cấp thông tin cho trẻ; (c) bảng ở mục 1–2 = mục đích rõ ràng và tối thiểu; (d) quyền xem = báo cáo + `/kid`; quyền xóa = nút xóa (mục 4) và job 90 ngày; (e) chỉ lưu `birth_year` |
 | Luật Bảo vệ dữ liệu cá nhân 2025 `[cần đối chiếu số hiệu, ngày hiệu lực và mối quan hệ với NĐ 13/2023]` | Luật cấp cao hơn nghị định về bảo vệ dữ liệu cá nhân, có hiệu lực sau thời điểm xây dựng đề tài (ngày hiệu lực: `[cần đối chiếu văn bản gốc]`) | Nhóm chưa phân tích chi tiết các thay đổi so với NĐ 13/2023; các quyết định thiết kế ở trên được giả định là còn phù hợp. **Việc này cần nhóm kiểm tra** |
 
 ## 7. Điểm hở cần nhóm quyết định
 
-1. **Sự đồng ý của trẻ từ đủ 7 tuổi.** NĐ 13/2023 (theo hiểu biết của người soạn, `[cần đối chiếu văn bản gốc]`) yêu cầu thêm sự đồng ý của trẻ từ đủ 7 tuổi. Thiết kế hiện tại có thông báo khởi động và màn hình minh bạch cho trẻ, nhưng **chưa có bước trẻ bấm xác nhận "Em đã hiểu và đồng ý"**; spec cũng chưa có cột lưu sự xác nhận này. **Đề xuất (chưa được thiết kế trong spec):** bổ sung ở lần chạy tray đầu tiên một hộp thoại xác nhận bằng ngôn ngữ của `PRIVACY_KID.md`, và ghi nhận sự kiện vào `audit_log`. Nhóm quyết định có làm hay chỉ nêu là hạn chế trong báo cáo.
+1. **Sự đồng ý của trẻ từ đủ 7 tuổi** — *đã bổ sung.* Màn hình `/kid` (tray mở bằng cửa sổ web) hiện thẻ "OGK kể em nghe" với bốn điều OGK làm/không làm và nút **"Em đã hiểu và đồng ý"**; lần bấm đầu ghi `child.consent_at` và một dòng `audit_log` (`child.consent`, actor `child:{id}`); phụ huynh thấy ngày đồng ý dưới tên trẻ, trẻ xem lại ở trang "OGK làm gì?". Còn để nhóm quyết định: (a) có chặn kiểm soát cho tới khi trẻ đồng ý hay không (hiện không chặn: OGK vẫn chạy, thẻ hiện mãi tới khi bấm); (b) điều khoản cụ thể của NĐ 13/2023 `[cần đối chiếu văn bản gốc]`; (c) trẻ dưới 7 tuổi cũng thấy thẻ này (không phân biệt theo tuổi).
 2. **Thời hạn của dữ liệu spec chưa quy định:** `policy` (lịch sử các phiên bản), `device` (sau khi thu hồi), `enroll_code`, `session` hết hạn, `agent.db` (`usage`, `event_queue` đã gửi, `processed_cmds`). Cần chốt thời hạn hoặc xác nhận xóa theo `DELETE /api/children/{id}`.
 3. **`audit_log.ip` có hiển thị cho trẻ không** (đề bài cho trẻ xem nhật ký thay đổi luật; IP của phụ huynh là dữ liệu cá nhân của phụ huynh). Cân nhắc ẩn IP khỏi `/kid`.
 4. **Ứng viên loại bỏ:** `session.ip`, `daily_usage.child_id` (xem bảng).

@@ -41,13 +41,14 @@ export function SlotBars({ row, current, onInk, className }: { row: string; curr
 }
 
 /** Today at a glance: time used against the day's limit, and where "now" sits in the allowed hours. */
-export function DayRibbon({ usedSec, policy, aside }: { usedSec: number; policy: PolicyInput; aside?: React.ReactNode }) {
+export function DayRibbon({ usedSec, limitSec, policy, aside }: { usedSec: number; limitSec: number | null; policy: PolicyInput; aside?: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null)
-  const [{ day, slot, weekend }] = useState(() => vnSlot(new Date()))
+  const [{ day, slot }] = useState(() => vnSlot(new Date()))
   const row = policy.schedule[day] ?? ""
-  const limitMin = weekend ? policy.quota.weekend_min : policy.quota.weekday_min
+  // from the server: today's quota + minutes given today; null once "Bỏ giới hạn hôm nay" was sent
+  const limitMin = limitSec == null ? null : Math.floor(limitSec / 60)
   const usedMin = Math.floor(usedSec / 60)
-  const pct = limitMin > 0 ? Math.min(100, (usedMin / limitMin) * 100) : 100
+  const pct = limitMin == null ? 0 : limitMin > 0 ? Math.min(100, (usedMin / limitMin) * 100) : 100
   const allowedNow = row[slot] === "1"
 
   useGSAP(
@@ -71,14 +72,18 @@ export function DayRibbon({ usedSec, policy, aside }: { usedSec: number; policy:
         role="progressbar"
         aria-label="Thời gian đã dùng so với hạn mức hôm nay"
         aria-valuemin={0}
-        aria-valuemax={limitMin}
-        aria-valuenow={Math.min(limitMin, usedMin)}
+        aria-valuemax={limitMin ?? usedMin}
+        aria-valuenow={limitMin == null ? usedMin : Math.min(limitMin, usedMin)}
         className="mt-6 h-2 overflow-hidden rounded-full bg-muted"
       >
         <div className={cn("fill h-full rounded-full", pct >= 100 ? "bg-sun" : "bg-brand")} style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        {usedMin < limitMin ? `Còn ${formatMinutes(limitMin - usedMin)} trong hạn mức ${formatMinutes(limitMin)}` : `Đã dùng hết hạn mức ${formatMinutes(limitMin)}`}
+        {limitMin == null
+          ? "Hôm nay không giới hạn số phút (bạn đã bỏ giới hạn); khung giờ vẫn áp dụng"
+          : usedMin < limitMin
+            ? `Còn ${formatMinutes(limitMin - usedMin)} trong hạn mức ${formatMinutes(limitMin)}`
+            : `Đã dùng hết hạn mức ${formatMinutes(limitMin)}`}
       </p>
 
       <SlotBars row={row} current={slot} className="mt-8 h-12" />

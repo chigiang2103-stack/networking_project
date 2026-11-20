@@ -12,6 +12,7 @@ export interface Child {
   id: number
   nickname: string
   birth_year: number
+  consent_at: string | null
 }
 
 export interface Device {
@@ -40,6 +41,7 @@ export interface PolicyInput {
     block: string[]
     allow: string[]
     block_categories: Category[]
+    limit_categories: Category[]
     safesearch: boolean
     block_doh: boolean
   }
@@ -58,6 +60,7 @@ export interface Report {
   top_domains: { subject: string; count: number }[]
   blocked: { apps: number; domains: number }
   pending_requests: number
+  limit_today_sec: number | null
 }
 
 export interface KidRequest {
@@ -85,4 +88,14 @@ export interface AuditPage {
   items: AuditItem[]
   page: number
   has_more: boolean
+}
+
+/** GET /api/kid/me: today as the server last heard it from the child's computer. */
+export interface KidMe {
+  nickname: string
+  consent_at: string | null
+  used_sec: number
+  limit_sec: number | null
+  schedule_today: string
+  has_device: boolean
 }

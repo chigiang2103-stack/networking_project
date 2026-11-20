@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { FadeIn } from "@/components/fade-in"
+import { CARD } from "@/components/kid"
 import { useLoad } from "@/hooks/use-load"
 import { api } from "@/lib/api"
 import { kidSentence } from "@/lib/audit"
@@ -11,24 +11,25 @@ import type { AuditPage } from "@/lib/types"
 export default function KidRulesPage() {
   const [page, setPage] = useState(1)
   const d = useLoad(() => api<AuditPage>(`/api/kid/audit?page=${page}`), [page])
-  const btn = "min-h-14 flex-1 rounded-2xl border-2 border-orange-500 bg-white px-4 text-lg font-bold text-stone-900 disabled:opacity-40 focus-visible:ring-4 focus-visible:ring-orange-500 focus-visible:outline-none dark:bg-stone-800 dark:text-amber-50"
+  const btn = "min-h-14 flex-1 rounded-[22px] border-2 border-kid-line bg-kid-card px-4 text-lg font-bold disabled:opacity-40 focus-visible:ring-4 focus-visible:ring-kid-grape/40 focus-visible:outline-none"
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-3xl font-extrabold">Luật nào đã thay đổi</h1>
+      <h1 className="font-kid text-4xl font-extrabold">Luật nào đã thay đổi</h1>
+      <p className="-mt-3 text-kid-muted">Mỗi lần Bố/Mẹ đổi luật, em đều thấy ở đây.</p>
       {d.error && !d.data ? (
-        <div role="alert" className="rounded-3xl border-2 border-orange-300 bg-orange-50 p-5 dark:bg-stone-800">
-          <p className="font-bold">Chưa xem được lúc này. Em hãy mở lại từ biểu tượng OGK ở góc màn hình nhé.</p>
-        </div>
+        <p role="alert" className={CARD}>
+          Chưa xem được lúc này. Em hãy mở lại từ biểu tượng OGK ở góc màn hình nhé.
+        </p>
       ) : !d.data ? (
         <p role="status">Đang tải…</p>
       ) : d.data.items.length === 0 ? (
-        <p className="rounded-3xl border-2 border-dashed border-amber-300 p-6 text-center">Chưa có luật nào thay đổi. Khi có, em sẽ thấy ở đây.</p>
+        <p className="rounded-[28px] border-2 border-dashed border-kid-line p-6 text-center">Chưa có luật nào thay đổi. Khi có, em sẽ thấy ở đây.</p>
       ) : (
-        <FadeIn key={page} className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <ul className="flex flex-col gap-3">
             {d.data.items.map((it, i) => (
-              <li key={`${it.ts}-${i}`} className="kid-in rounded-3xl border-2 border-amber-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-800">
+              <li key={`${it.ts}-${i}`} className="rounded-[22px] border-2 border-kid-line bg-kid-card p-4">
                 {kidSentence(it)} ngày {formatVnDate(it.ts)}
               </li>
             ))}
@@ -41,7 +42,7 @@ export default function KidRulesPage() {
               Sau
             </button>
           </div>
-        </FadeIn>
+        </div>
       )}
     </div>
   )

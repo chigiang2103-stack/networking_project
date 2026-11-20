@@ -16,6 +16,11 @@ log = logging.getLogger("ogk.dns")
 UPSTREAM_TIMEOUT = 2.0
 TTL_MIN, TTL_MAX, CACHE_MAX = 5, 300, 5000
 NOTICE_GAP_SEC = 60
+# "Hạn chế" categories: a name looked up within WEB_ACTIVE_SEC counts as that group being in use,
+# and answers carry at most LIMITED_TTL so the browser keeps asking while the site is open.
+# shortcut: estimate from DNS lookups; a page kept on one long-lived connection is undercounted,
+# and a connection opened before the budget ran out stays open. Precise needs WFP/per-flow data.
+WEB_ACTIVE_SEC, LIMITED_TTL = 300, 60
 
 
 def _split(upstream: str) -> tuple[str, int]:
@@ -72,10 +77,12 @@ class _Server(asyncio.DatagramProtocol):
 class DnsProxy:
     def __init__(self, policy_manager, categories: dict, events, notices, upstreams: list[str],
                  host: str = "127.0.0.1", port: int = 53, clock=None, monotonic=time.monotonic,
-                 paused=lambda: False):
+                 paused=lambda: False, blocked_groups=lambda: frozenset()):
         self.pm, self.categories, self.events, self.notices = policy_manager, categories, events, notices
         self.upstreams, self.host, self.port, self.clock, self._mono = upstreams, host, port, clock, monotonic
         self._agg = DomainQueryAggregator()
+        self.blocked_groups = blocked_groups
+        self._web_seen: dict[str, float] = {}  # limited category -> last lookup (monotonic)
         self._cache: dict[tuple, tuple[bytes, float]] = {}
         self._tasks: set[asyncio.Task] = set()
         self._udp = self._tcp = None
@@ -132,7 +139,10 @@ class DnsProxy:
             return None  # garbage in, nothing out
         try:
             policy = self.pm.effective()
-            d = decide(qname, policy, self.categories)
+            d = decide(qname, policy, self.categories, self.blocked_groups())
+            limited = d.action in ("forward", "cname") and d.category in policy["domains"].get("limit_categories", [])
+            if limited:
+                self._web_seen[d.category] = self._mono()
             if self.paused() and (d.action in ("block", "cname") or (d.action == "nxdomain" and qname != CANARY)):
                 d = Decision("forward")  # NT1: tray not visible -> no filtering (exempt/canary stay)
             if d.action == "nxdomain":
@@ -144,11 +154,19 @@ class DnsProxy:
                 if qtype not in ("A", "AAAA"):
                     return req.reply().pack()  # HTTPS/SVCB etc. must not bypass SafeSearch
                 resp = await self._safesearch(req, d.target, qtype)
-                return resp if resp is not None else self._servfail(req)  # fail closed
-            return await self._forward_cached(data, qname, qtype, aggregate=True)
+                if resp is None:
+                    return self._servfail(req)  # fail closed
+                return dns_packet.cap_ttl(resp, LIMITED_TTL) if limited else resp
+            resp = await self._forward_cached(data, qname, qtype, aggregate=True)
+            return dns_packet.cap_ttl(resp, LIMITED_TTL) if limited else resp
         except Exception:
             log.exception("dns resolve failed")
             return self._servfail(req)
+
+    def web_groups(self) -> set[str]:
+        """Limited categories looked up recently: counted as running groups by the enforcer."""
+        now = self._mono()
+        return {c for c, t in self._web_seen.items() if now - t < WEB_ACTIVE_SEC}
 
     def _blocked(self, qname: str, d, policy: dict) -> None:
         dom = registrable_domain(qname)
@@ -159,7 +177,10 @@ class DnsProxy:
             self._blocked_at[dom] = now
             self.events.record("blocked_domain", dom)
         label = CATEGORY_LABELS.get(d.category, None)
-        why = f"Trang này thuộc nhóm {label}." if label else (d.reason or "Trang này bị chặn.")
+        if d.reason and d.reason.startswith("Hôm nay"):
+            why = d.reason + "."
+        else:
+            why = f"Trang này thuộc nhóm {label}." if label else (d.reason or "Trang này bị chặn.")
         self.notices.push(
             "blocked_domain", f"Trang {dom} tạm thời không mở được",
             f"{why} Luật do {author_label(policy)} đặt. "

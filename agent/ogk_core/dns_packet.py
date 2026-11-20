@@ -45,6 +45,14 @@ def extract_addresses(response: bytes) -> list[str]:
     return [str(r.rdata) for r in DNSRecord.parse(response).rr if r.rtype in (QTYPE.A, QTYPE.AAAA)]
 
 
+def cap_ttl(response: bytes, ttl: int) -> bytes:
+    """Same answer with every TTL lowered to at most `ttl` seconds."""
+    r = DNSRecord.parse(response)
+    for rr in r.rr:
+        rr.ttl = min(rr.ttl, ttl)
+    return r.pack()
+
+
 def min_ttl(response: bytes) -> int:
     """Smallest answer TTL; 0 if no answers."""
     return min((r.ttl for r in DNSRecord.parse(response).rr), default=0)

@@ -190,3 +190,18 @@ def test_spoofed_reply_with_wrong_txid_ignored(tmp_path, store, clock, notices, 
             await proxy.stop()
             up.close()
     asyncio.run(asyncio.wait_for(main(), 10))
+
+
+def test_limited_category_is_counted_and_answers_have_short_ttl(tmp_path, store, clock, notices, audit, events):
+    limited = {**BASE, "limit_categories": ["social"]}
+
+    async def body(proxy, up):
+        assert proxy.web_groups() == set()
+        r = await ask(proxy.port, "www.facebook.com")
+        assert r.rr and all(x.ttl <= 60 for x in r.rr)
+        assert proxy.web_groups() == {"social"}
+        proxy.blocked_groups = lambda: {"social"}
+        r = await ask(proxy.port, "www.facebook.com")
+        assert str(r.rr[0].rdata) == "0.0.0.0"
+        assert any("hết giờ" in n["message"] for n in notices.drain())
+    scenario(tmp_path, store, clock, notices, audit, events, limited, body)

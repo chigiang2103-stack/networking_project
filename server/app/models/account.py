@@ -34,3 +34,4 @@ class Child(Base):
     nickname_enc: Mapped[str]
     birth_year: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime)  # trẻ bấm "Em đã hiểu và đồng ý" (NĐ 13/2023)

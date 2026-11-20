@@ -113,7 +113,7 @@ class AgentRuntime:
                 st = ScreenTime()
                 pm = PolicyManager(store, clock, os.path.join(cfg.assets_dir, "default_policy.json"),
                                    notices, outbox.add)
-                cmds = CommandHandler(store, st, events)
+                cmds = CommandHandler(store, st, events, now=clock.now)
                 api = ApiClient(cfg, store)
                 today = clock.now()
                 from ogk_core.clock import vn_day
@@ -130,7 +130,8 @@ class AgentRuntime:
                     # proxy first: DNS is only redirected once something is listening
                     dns = DnsProxy(pm, load_categories(os.path.join(cfg.assets_dir, "categories.csv")),
                                    events, notices, netguard.upstreams, port=cfg.dns_port, clock=clock,
-                                   paused=lambda: tray.paused)
+                                   paused=lambda: tray.paused, blocked_groups=lambda: enf.blocked_groups)
+                    enf.web_groups = dns.web_groups
                     await dns.start()
                     netguard.apply()
                     tasks.append(asyncio.create_task(netguard.watchdog(self.wd_interval)))

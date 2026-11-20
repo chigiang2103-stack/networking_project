@@ -52,7 +52,7 @@ function Item({ r, onDone }: { r: KidRequest; onDone: () => void }) {
         <div>
           <p className="font-medium">{moreTime ? `Xin thêm ${r.minutes ?? "?"} phút` : "Em nghĩ trang này bị chặn nhầm"}</p>
           {!moreTime && <p className="break-all text-sm">{r.subject}</p>}
-          {moreTime && r.subject && <p className="break-all text-sm text-muted-foreground">Ứng dụng/trang: {r.subject}</p>}
+          {moreTime && r.subject && r.subject !== "screen_time" && <p className="text-sm">Lý do của con: &ldquo;{r.subject}&rdquo;</p>}
           <p className="text-sm text-muted-foreground">{formatVn(r.created_at)}</p>
         </div>
         <Badge variant={r.status === "pending" ? "default" : "secondary"}>{STATUS[r.status] ?? r.status}</Badge>

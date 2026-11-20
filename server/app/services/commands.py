@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import models as m
 
-CommandType = Literal["lock_now", "unlock", "add_minutes", "wipe_local"]
+CommandType = Literal["lock_now", "unlock", "add_minutes", "take_break", "lift_limit", "wipe_local"]
 
 
 def create(db: Session, device: m.Device, type: CommandType, minutes: int | None, now) -> m.Command:

@@ -99,3 +99,10 @@ def test_add_minutes_without_minutes_422(parent_client, device):
 
 def test_command_other_parent_404(other_parent_client, device):
     assert _cmd(other_parent_client, device, type="lock_now").status_code == 404
+
+
+def test_take_break_needs_minutes_and_lift_limit_does_not(parent_client, device):
+    url = f"/api/devices/{device['device_id']}/commands"
+    assert parent_client.post(url, json={"type": "take_break"}).status_code == 422
+    assert parent_client.post(url, json={"type": "take_break", "minutes": 15}).status_code == 200
+    assert parent_client.post(url, json={"type": "lift_limit"}).status_code == 200

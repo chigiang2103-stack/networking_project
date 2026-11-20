@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Plus, X } from "lucide-react"
 import { ConflictBanner } from "@/components/conflict-banner"
@@ -8,14 +9,28 @@ import { DomainList } from "@/components/domain-list"
 import { ErrorBox, Gate } from "@/components/states"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { usePolicy } from "@/hooks/use-policy"
 import { isSha256 } from "@/lib/domain"
 import { APP_GROUPS } from "@/lib/schedule"
+import { cn } from "@/lib/utils"
 import type { AppRule, Category, PolicyInput } from "@/lib/types"
+
+type Level = "block" | "limit" | "allow"
+// "Hạn chế" only exists for the four groups that have a daily budget on the "Giờ dùng máy" page
+const LIMITABLE: Category[] = ["education", "entertainment", "social", "game"]
+const LEVELS: [Level, string][] = [
+  ["block", "Chặn"],
+  ["limit", "Hạn chế"],
+  ["allow", "Cho phép"],
+]
+const LEVEL_ON: Record<Level, string> = {
+  block: "bg-destructive text-white",
+  limit: "bg-sun text-[#10263b]",
+  allow: "bg-brand text-brand-foreground",
+}
 
 const CATEGORIES: [Category, string][] = [
   ["education", "Học tập"],
@@ -27,10 +42,13 @@ const CATEGORIES: [Category, string][] = [
   ["vpn_proxy", "VPN và proxy (né bộ lọc)"],
 ]
 
-function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; onSave: (e: (c: PolicyInput) => PolicyInput) => Promise<boolean> }) {
+function Editor({ childId, body, saving, onSave }: { childId: string; body: PolicyInput; saving: boolean; onSave: (e: (c: PolicyInput) => PolicyInput) => Promise<boolean> }) {
+  const groupBudget = body.quota.groups
   const [block, setBlock] = useState(body.domains.block)
   const [allow, setAllow] = useState(body.domains.allow)
-  const [cats, setCats] = useState<Category[]>(body.domains.block_categories)
+  const [level, setLevel] = useState<Record<string, Level>>(() =>
+    Object.fromEntries(CATEGORIES.map(([c]) => [c, body.domains.block_categories.includes(c) ? "block" : body.domains.limit_categories?.includes(c) ? "limit" : "allow"])),
+  )
   const [safe, setSafe] = useState(body.domains.safesearch)
   const [doh, setDoh] = useState(body.domains.block_doh)
   const [apps, setApps] = useState<AppRule[]>(body.apps.block)
@@ -60,14 +78,14 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
     setAppErr(null)
   }
 
-  const toggleCat = (c: Category, on: boolean) => setCats(on ? [...cats, c] : cats.filter((x) => x !== c))
+  const pick = (l: Level) => CATEGORIES.map(([c]) => c).filter((c) => level[c] === l)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     void onSave((cur) => ({
       ...cur,
       apps: { ...cur.apps, block: apps, group_of: groupOf },
-      domains: { block, allow, block_categories: cats, safesearch: safe, block_doh: doh },
+      domains: { block, allow, block_categories: pick("block"), limit_categories: pick("limit"), safesearch: safe, block_doh: doh },
     }))
   }
 
@@ -86,20 +104,45 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
 
       <Card>
         <CardHeader>
-          <CardTitle>Nhóm trang web bị chặn</CardTitle>
+          <CardTitle>Lọc web theo nhóm</CardTitle>
+          <CardDescription>
+            Chặn theo tên miền, không đọc nội dung trang. <strong className="font-medium text-foreground">Hạn chế</strong>: con vẫn vào được, thời gian tính vào ngân sách của nhóm ở trang Giờ dùng máy; hết ngân sách thì chặn đến hết ngày.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <fieldset className="grid gap-1 sm:grid-cols-2">
-            <legend className="sr-only">Nhóm bị chặn</legend>
-            {CATEGORIES.map(([c, label]) => (
-              <div key={c} className="flex min-h-11 items-center gap-3">
-                <Checkbox id={`cat-${c}`} checked={cats.includes(c)} onCheckedChange={(v) => toggleCat(c, v === true)} />
-                <Label htmlFor={`cat-${c}`} className="min-h-6 flex-1 py-2">
+        <CardContent className="flex flex-col divide-y">
+          {CATEGORIES.map(([c, label]) => {
+            const budget = groupBudget[c]
+            return (
+              <fieldset key={c} className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-center">
+                <legend className="sr-only">{label}</legend>
+                <span aria-hidden className="font-medium">
                   {label}
-                </Label>
-              </div>
-            ))}
-          </fieldset>
+                </span>
+                <div className="flex w-fit shrink-0 gap-1 rounded-full bg-muted p-1 whitespace-nowrap">
+                  {LEVELS.filter(([l]) => l !== "limit" || LIMITABLE.includes(c)).map(([l, text]) => (
+                    <label key={l} className={cn("flex min-h-10 cursor-pointer items-center rounded-full px-4 text-sm font-medium transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50", level[c] === l ? LEVEL_ON[l] : "text-muted-foreground hover:text-foreground")}>
+                      <input type="radio" name={`lvl-${c}`} value={l} checked={level[c] === l} onChange={() => setLevel({ ...level, [c]: l })} className="sr-only" />
+                      {text}
+                    </label>
+                  ))}
+                </div>
+                {level[c] === "limit" && (
+                  <p className="text-sm text-muted-foreground sm:col-span-2">
+                    {budget == null ? (
+                      <>
+                        Chưa đặt số phút cho nhóm này nên con vẫn vào thoải mái.{" "}
+                        <Link href={`/children/${childId}/schedule`} className="font-medium text-foreground underline underline-offset-4">
+                          Đặt ngân sách nhóm
+                        </Link>
+                      </>
+                    ) : (
+                      `Tối đa ${budget} phút/ngày (dùng chung với ứng dụng cùng nhóm).`
+                    )}
+                  </p>
+                )}
+              </fieldset>
+            )
+          })}
         </CardContent>
       </Card>
 
@@ -226,7 +269,7 @@ export default function RulesPage() {
     <div className="flex flex-col gap-4">
       {p.conflict && <ConflictBanner onReload={p.reload} />}
       {p.error && p.data && <ErrorBox message={p.error} onRetry={p.reload} />}
-      <Gate state={p}>{(pol) => <Editor key={pol.version} body={pol.body} saving={p.saving} onSave={p.save} />}</Gate>
+      <Gate state={p}>{(pol) => <Editor key={pol.version} childId={id} body={pol.body} saving={p.saving} onSave={p.save} />}</Gate>
     </div>
   )
 }

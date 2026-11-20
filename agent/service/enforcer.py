@@ -59,6 +59,9 @@ class Enforcer:
         self._lock_reason: str | None = None
         self._sched_since: float | None = None
         self._grace_noticed = False
+        self._no_limit_noticed = False
+        self.blocked_groups: frozenset[str] = frozenset()  # read by the DNS proxy ("Hạn chế" categories)
+        self.web_groups = lambda: set()  # set by the runtime to DnsProxy.web_groups
         self.status_info = {"remaining_sec": None, "state": "ok", "grace_left_sec": None}
 
     # ---- helpers ----
@@ -184,7 +187,7 @@ class Enforcer:
         now = self.clock.now()
         local = vn_local(now)
         kids = [s for s in self.a.sessions() if not s.is_admin]  # admin = parent, never touched
-        groups = self._scan([s.session_id for s in kids], policy)
+        groups = self._scan([s.session_id for s in kids], policy) | self.web_groups()
         unlocked = any(not s.locked for s in kids)
         res = self.st.tick(delta, day=vn_day(now), unlocked=unlocked, idle_sec=self.idle.get(),
                            groups_running=groups, quota=policy["quota"],
@@ -194,13 +197,20 @@ class Enforcer:
             self.notices.push("quota_warning", f"Còn {w} phút nữa nhé",
                               f"Hôm nay em còn {w} phút dùng máy. Luật do "
                               f"{author_label(policy)} đặt.")
+        self.blocked_groups = frozenset(res.blocked_groups)
         if res.blocked_groups:
             self._kill_groups(res.blocked_groups, policy)
+        if res.remaining_sec is None and not self._no_limit_noticed:  # every parent action is shown to the child
+            self.notices.push("info", "Hôm nay không giới hạn giờ",
+                              "Bố/Mẹ đã bỏ giới hạn thời gian cho riêng hôm nay. Khung giờ được dùng máy vẫn như cũ.")
+        self._no_limit_noticed = res.remaining_sec is None
 
         # ---- lock decision ----
         reason = None
         if self.cmds.force_locked:
             reason = "parent"
+        elif self.cmds.on_break(now):
+            reason = "break"
         elif res.state == "locked":
             reason = "quota"
         sched_ok = schedule.is_allowed(policy["schedule"], local)
@@ -226,7 +236,10 @@ class Enforcer:
         if reason and changed:
             text = {"quota": "Em đã dùng hết thời gian hôm nay.",
                     "schedule": "Bây giờ ngoài khung giờ được dùng máy.",
-                    "parent": "Bố/Mẹ đã khóa máy."}[reason]
+                    "parent": "Bố/Mẹ đã khóa máy.",
+                    "break": "Giờ nghỉ giải lao: Bố/Mẹ cho em nghỉ mắt một lát, máy tự mở lại sau {} phút."}[reason]
+            if reason == "break":
+                text = text.format(max(1, round((self.cmds.break_until - now).total_seconds() / 60)))
             self.events.record("locked", reason)
             self.notices.push("locked", "Máy đang khóa", f"{text} Luật do "
                               f"{author_label(policy)} đặt.")

@@ -18,8 +18,7 @@ function List({ items, yes }: { items: string[]; yes: boolean }) {
 export default function PrivacyPage() {
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="font-kid text-4xl font-extrabold">OGK làm gì?</h1>
-      <p className="-mt-3 text-kid-muted">OGK giúp em dùng máy tính vừa đủ giờ. Đây là những gì OGK biết về em.</p>
+      <p className="text-kid-muted">OGK giúp em dùng máy tính vừa đủ giờ. Đây là những gì OGK biết về em.</p>
       <section className={CARD}>
         <h2 className="font-kid text-2xl font-bold">Ứng dụng ghi nhận</h2>
         <List yes items={["Tên ứng dụng em mở", "Tên trang web em vào (chỉ tên, ví dụ: ten-trang.vn)", "Em dùng máy bao lâu", "Lúc nào em dùng"]} />

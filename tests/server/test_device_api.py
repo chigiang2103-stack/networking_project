@@ -133,3 +133,14 @@ def test_uninstall_wrong_password_403_then_correct_revokes(client, device, db):
     assert db.get(m.Device, device["device_id"]).revoked_at is not None
     assert db.query(m.AuditLog).filter_by(action="uninstall").count() == 1
     assert client.get("/api/device/policy", headers=device["headers"]).status_code == 401
+
+
+def test_heartbeat_groups_feed_the_group_report(client, parent_client, device):
+    from app.clock import utcnow, vn_day
+    day = vn_day(utcnow()).isoformat()
+    hb = {**_hb(day=day, used=1800), "groups_sec": {"education": 900, "game": 300}}
+    assert client.post("/api/device/heartbeat", json=hb, headers=device["headers"]).status_code == 200
+    r = parent_client.get(f"/api/children/{device['child_id']}/reports", params={"range": "week"}).json()
+    assert r["groups_today"] == {"education": 900, "game": 300}
+    pct = {x["group"]: x["pct"] for x in r["by_group"]}
+    assert pct == {"education": 50, "game": 17, "other": 33}

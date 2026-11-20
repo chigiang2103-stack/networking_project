@@ -29,11 +29,19 @@ export interface AppRule {
   sha256: string | null
 }
 
+/** Hours a group may be used: days = Mon..Sun as 7 chars of 0/1; "HH:MM", start < end. */
+export interface GroupWindow {
+  days: string
+  start: string
+  end: string
+}
+
 export interface PolicyInput {
   quota: {
     weekday_min: number
     weekend_min: number
     groups: Record<string, number | null>
+    windows?: Record<string, GroupWindow>
   }
   schedule: string[]
   apps: { block: AppRule[]; allow: AppRule[]; group_of: Record<string, string> }
@@ -55,12 +63,14 @@ export interface Policy {
 
 export interface Report {
   range: "day" | "week"
-  days: { day: string; used_sec: number }[]
+  days: { day: string; used_sec: number; groups?: Record<string, number> }[]
   top_apps: { subject: string; duration_sec: number }[]
   top_domains: { subject: string; count: number }[]
   blocked: { apps: number; domains: number }
   pending_requests: number
   limit_today_sec: number | null
+  by_group: { group: string; sec: number; pct: number }[]
+  groups_today: Record<string, number>
 }
 
 export interface KidRequest {
@@ -92,7 +102,11 @@ export interface AuditPage {
 
 /** GET /api/kid/me: today as the server last heard it from the child's computer. */
 export interface KidMe {
+  id: number
   nickname: string
+  quota_groups: Record<string, number | null>
+  windows: Record<string, GroupWindow>
+  groups_today: Record<string, number>
   consent_at: string | null
   used_sec: number
   limit_sec: number | null

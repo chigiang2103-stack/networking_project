@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useParams } from "next/navigation"
 import { Download } from "lucide-react"
 import { Gate } from "@/components/states"
+import { GroupBars } from "@/components/group-bars"
 import { UsageChart } from "@/components/usage-chart"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { buttonVariants } from "@/components/ui/button"
@@ -74,6 +75,14 @@ export default function ReportsPage() {
                 )}
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Phân bổ theo nhóm</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <GroupBars rows={r.by_group} />
+              </CardContent>
+            </Card>
             <div className="grid gap-4 md:grid-cols-2">
               <TopList title="Ứng dụng dùng nhiều nhất" empty="Chưa có dữ liệu ứng dụng." rows={r.top_apps.slice(0, 10).map((a) => ({ name: a.subject, value: formatSeconds(a.duration_sec) }))} />
               <TopList title="Trang web truy cập nhiều nhất" empty="Chưa có dữ liệu trang web." rows={r.top_domains.slice(0, 10).map((d) => ({ name: d.subject, value: `${d.count} lần` }))} />
@@ -91,6 +100,7 @@ export default function ReportsPage() {
                 </p>
               </CardContent>
             </Card>
+            <p className="text-sm text-muted-foreground">Báo cáo không chứa ảnh hay nội dung, chỉ là tên ứng dụng, tên miền và con số thời lượng. Bé xem được đúng báo cáo này. Dữ liệu tự xóa sau 90 ngày.</p>
           </>
         )}
       </Gate>

@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import gsap from "gsap"
 import { useGSAP } from "@gsap/react"
-import { Check, Clock3, Globe, Hourglass, Send } from "lucide-react"
+import { Check, Clock3, Globe, Send } from "lucide-react"
 import { toast } from "sonner"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useLoad } from "@/hooks/use-load"
@@ -15,7 +15,7 @@ import { formatVnDate } from "@/lib/time"
 import type { KidMe, KidRequest } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-export const CARD = "rounded-[28px] border-2 border-kid-line bg-kid-card p-5 sm:p-6"
+export const CARD = "rounded-[28px] border-2 border-kid-line bg-kid-card p-5 backdrop-blur-xl sm:p-6"
 export const BIG_BTN =
   "inline-flex min-h-16 items-center justify-center gap-2.5 rounded-[22px] px-6 text-lg font-bold transition-transform active:scale-[0.97] focus-visible:ring-4 focus-visible:ring-kid-grape/40 focus-visible:outline-none disabled:opacity-50"
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -150,14 +150,15 @@ export function ConsentCard({ nickname, onDone }: { nickname: string; onDone: ()
 const MINUTES = [15, 30, 45]
 const REASONS = ["Em làm nốt bài tập", "Em học nhóm với bạn", "Em đọc nốt bài", "Em chơi nốt ván game"]
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ on, onClick, small, children }: { on: boolean; onClick: () => void; small?: boolean; children: React.ReactNode }) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "min-h-12 rounded-full border-2 px-4 text-base font-semibold focus-visible:ring-4 focus-visible:ring-kid-grape/40 focus-visible:outline-none",
+        "rounded-full border-2 font-semibold focus-visible:ring-4 focus-visible:ring-kid-grape/40 focus-visible:outline-none",
+        small ? "min-h-10 px-3 text-sm" : "min-h-12 px-4 text-base",
         on ? "border-kid-grape bg-kid-grape text-kid-grape-ink" : "border-kid-line bg-kid-card text-kid-ink",
       )}
     >
@@ -180,105 +181,104 @@ function KidDialog({ open, onOpenChange, title, hint, children }: { open: boolea
   )
 }
 
-/** "Xin thêm giờ" and "Trang bị chặn nhầm?": the child's two ways to ask Bố/Mẹ. */
-export function AskButtons({ disabled, onSent }: { disabled: boolean; onSent: () => void }) {
-  const [which, setWhich] = useState<"time" | "site" | null>(null)
+async function ask(body: object, onSent: () => void): Promise<string | null> {
+  try {
+    await send("/api/kid/requests", "POST", body)
+    toast.success("Đã gửi cho Bố/Mẹ! Em chờ chút nhé")
+    onSent()
+    return null
+  } catch (e) {
+    return e instanceof ApiError && e.status === 422 ? "Em kiểm tra lại giúp nhé" : errText(e)
+  }
+}
+
+/** "Xin thêm giờ": minutes, a reason Bố/Mẹ can read (ready-made ones for young children), send. */
+export function AskTimeForm({ disabled, onSent }: { disabled: boolean; onSent: () => void }) {
   const [minutes, setMinutes] = useState(15)
   const [reason, setReason] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!reason.trim()) return setErr("Em viết lý do để Bố/Mẹ hiểu nhé")
+        setBusy(true)
+        const problem = await ask({ type: "more_time", minutes, subject: reason.trim() }, onSent)
+        setErr(problem)
+        if (!problem) setReason("")
+        setBusy(false)
+      }}
+    >
+      <fieldset>
+        <legend className="sr-only">Em cần thêm bao nhiêu phút</legend>
+        <div className="flex flex-wrap gap-2">
+          {MINUTES.map((m) => (
+            <Chip key={m} on={minutes === m} onClick={() => setMinutes(m)}>
+              +{m}p
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="sr-only">Lý do có sẵn</legend>
+        <div className="flex flex-wrap gap-2">
+          {REASONS.map((r) => (
+            <Chip key={r} small on={reason === r} onClick={() => setReason(r)}>
+              {r}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <label htmlFor="reason" className="sr-only">
+        Lý do gửi Bố/Mẹ
+      </label>
+      <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Lý do gửi Bố/Mẹ…" className="min-h-12 rounded-2xl border border-kid-line bg-kid-bg px-4 text-base placeholder:text-kid-muted focus-visible:border-kid-grape focus-visible:outline-none" />
+      {err && (
+        <p role="alert" className="text-sm font-semibold text-kid-coral">
+          {err}
+        </p>
+      )}
+      <button type="submit" disabled={busy || disabled} className={cn(BIG_BTN, "min-h-13 bg-kid-grape text-kid-grape-ink")}>
+        <Send className="size-5" aria-hidden /> {busy ? "Đang gửi…" : `Gửi: xin thêm ${minutes} phút`}
+      </button>
+    </form>
+  )
+}
+
+/** "Trang bị chặn nhầm?": a domain Bố/Mẹ can unblock. */
+export function WrongBlockButton({ disabled, onSent }: { disabled: boolean; onSent: () => void }) {
+  const [open, setOpen] = useState(false)
   const [site, setSite] = useState("")
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  async function submit(body: object) {
-    setBusy(true)
-    setErr(null)
-    try {
-      await send("/api/kid/requests", "POST", body)
-      toast.success("Đã gửi cho Bố/Mẹ! Em chờ chút nhé")
-      setWhich(null)
-      setReason("")
-      setSite("")
-      onSent()
-    } catch (e) {
-      setErr(e instanceof ApiError && e.status === 422 ? "Em kiểm tra lại giúp nhé" : errText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const open = (w: "time" | "site") => {
-    setErr(null)
-    setWhich(w)
-  }
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" disabled={disabled} onClick={() => open("time")} className={cn(BIG_BTN, "bg-kid-grape text-kid-grape-ink")}>
-          <Hourglass className="size-6" aria-hidden /> Xin thêm giờ
-        </button>
-        <button type="button" disabled={disabled} onClick={() => open("site")} className={cn(BIG_BTN, "border-2 border-kid-line bg-kid-card text-kid-ink")}>
-          <Globe className="size-6" aria-hidden /> Trang bị chặn nhầm?
-        </button>
-      </div>
-
-      <KidDialog open={which === "time"} onOpenChange={(o) => !o && setWhich(null)} title="Xin thêm giờ" hint="Bố/Mẹ đọc lý do của em rồi trả lời ngay trên máy.">
+      <button type="button" disabled={disabled} onClick={() => (setErr(null), setOpen(true))} className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4 disabled:opacity-50">
+        <Globe className="size-5" aria-hidden /> Trang bị chặn nhầm?
+      </button>
+      <KidDialog open={open} onOpenChange={setOpen} title="Trang bị chặn nhầm?" hint="Em gõ tên trang, ví dụ ten-trang.vn. Bố/Mẹ xem rồi quyết định.">
         <form
           className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!reason.trim()) return setErr("Em viết lý do để Bố/Mẹ hiểu nhé")
-            void submit({ type: "more_time", minutes, subject: reason.trim() })
-          }}
-        >
-          <fieldset>
-            <legend className="mb-2 font-semibold">Em cần thêm</legend>
-            <div className="flex flex-wrap gap-2">
-              {MINUTES.map((m) => (
-                <Chip key={m} on={minutes === m} onClick={() => setMinutes(m)}>
-                  +{m} phút
-                </Chip>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 font-semibold">Vì sao em cần?</legend>
-            <div className="flex flex-wrap gap-2">
-              {REASONS.map((r) => (
-                <Chip key={r} on={reason === r} onClick={() => setReason(r)}>
-                  {r}
-                </Chip>
-              ))}
-            </div>
-            <label htmlFor="reason" className="sr-only">
-              Lý do của em
-            </label>
-            <textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} rows={2} placeholder="Hoặc em tự viết ở đây…" className="mt-3 w-full rounded-2xl border-2 border-kid-line bg-kid-bg/50 p-3 text-base placeholder:text-kid-muted focus-visible:border-kid-grape focus-visible:outline-none" />
-          </fieldset>
-          {err && (
-            <p role="alert" className="font-semibold text-kid-coral">
-              {err}
-            </p>
-          )}
-          <button type="submit" disabled={busy} className={cn(BIG_BTN, "bg-kid-grape text-kid-grape-ink")}>
-            <Send className="size-5" aria-hidden /> {busy ? "Đang gửi…" : `Gửi: xin thêm ${minutes} phút`}
-          </button>
-        </form>
-      </KidDialog>
-
-      <KidDialog open={which === "site"} onOpenChange={(o) => !o && setWhich(null)} title="Trang bị chặn nhầm?" hint="Em gõ tên trang, ví dụ ten-trang.vn. Bố/Mẹ xem rồi quyết định.">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             const d = normalizeDomain(site)
             if (!d.ok) return setErr(d.error)
-            void submit({ type: "wrong_block", subject: d.value })
+            setBusy(true)
+            const problem = await ask({ type: "wrong_block", subject: d.value }, onSent)
+            setErr(problem)
+            if (!problem) {
+              setSite("")
+              setOpen(false)
+            }
+            setBusy(false)
           }}
         >
           <label htmlFor="site" className="font-semibold">
             Tên trang
           </label>
-          <input id="site" value={site} onChange={(e) => setSite(e.target.value)} inputMode="url" autoCapitalize="none" autoComplete="off" placeholder="ten-trang.vn" className="min-h-14 rounded-2xl border-2 border-kid-line bg-kid-bg/50 px-4 text-lg focus-visible:border-kid-grape focus-visible:outline-none" />
+          <input id="site" value={site} onChange={(e) => setSite(e.target.value)} inputMode="url" autoCapitalize="none" autoComplete="off" placeholder="ten-trang.vn" className="min-h-14 rounded-2xl border-2 border-kid-line bg-kid-bg px-4 text-lg focus-visible:border-kid-grape focus-visible:outline-none" />
           {err && (
             <p role="alert" className="font-semibold text-kid-coral">
               {err}
@@ -299,17 +299,17 @@ const STATUS: Record<string, [string, string]> = {
   denied: ["Bố/Mẹ chưa đồng ý", "bg-kid-line text-kid-ink"],
 }
 
-export function MyRequests({ items }: { items: KidRequest[] }) {
+export function MyRequests({ items, bare }: { items: KidRequest[]; bare?: boolean }) {
   return (
-    <section aria-labelledby="req-h" className={CARD}>
-      <h2 id="req-h" className="flex items-center gap-2 font-kid text-2xl font-bold">
-        <Clock3 className="size-6 text-kid-grape" aria-hidden /> Em đã xin
+    <section aria-labelledby="req-h" className={bare ? "" : CARD}>
+      <h2 id="req-h" className={cn("flex items-center gap-2 font-bold", bare ? "text-base" : "font-kid text-2xl")}>
+        <Clock3 className="size-5 text-kid-grape" aria-hidden /> Em đã xin
       </h2>
       {items.length === 0 ? (
         <p className="mt-2 text-kid-muted">Khi em xin thêm giờ, câu trả lời của Bố/Mẹ sẽ hiện ở đây.</p>
       ) : (
         <ul className="mt-3 flex flex-col divide-y-2 divide-kid-line">
-          {items.slice(0, 5).map((r) => {
+          {items.slice(0, bare ? 3 : 5).map((r) => {
             const [label, tone] = STATUS[r.status] ?? [r.status, "bg-kid-line"]
             return (
               <li key={r.id} className="flex flex-col gap-1.5 py-3">

@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -15,10 +16,13 @@ def handle(db: Session, device: m.Device, hb: HeartbeatIn, now, data_key: bytes)
     device.clock_skew_sec = round((hb.wall_time - now).total_seconds())
     row = db.get(m.DailyUsage, (device.id, hb.day))
     if row is None:
-        db.add(m.DailyUsage(device_id=device.id, day=hb.day, child_id=device.child_id,
-                            used_sec=hb.used_today_sec))
+        row = m.DailyUsage(device_id=device.id, day=hb.day, child_id=device.child_id,
+                           used_sec=hb.used_today_sec)
+        db.add(row)
     else:
         row.used_sec = hb.used_today_sec
+    if hb.groups_sec:
+        row.groups_json = json.dumps(hb.groups_sec, sort_keys=True)
     for cmd_id in hb.acks:
         commands.ack(db, device.id, cmd_id, now)  # only this device's commands
     pend = commands.pending(db, device.id)

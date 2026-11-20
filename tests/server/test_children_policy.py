@@ -102,3 +102,12 @@ def test_category_cannot_be_blocked_and_limited(parent_client):
     assert _put(parent_client, cid, 1, domains={**dom, "limit_categories": ["inappropriate"]}).status_code == 422
     ok = _put(parent_client, cid, 1, domains={**dom, "block_categories": [], "limit_categories": ["social"]})
     assert ok.status_code == 200, ok.text
+
+
+def test_group_window_validated(parent_client):
+    cid = _mk(parent_client)
+    q = json.load(open("data/default_policy.json"))["quota"]
+    bad = _put(parent_client, cid, 1, quota={**q, "windows": {"game": {"days": "0000011", "start": "20:00", "end": "19:00"}}})
+    assert bad.status_code == 422
+    ok = _put(parent_client, cid, 1, quota={**q, "windows": {"game": {"days": "0000011", "start": "19:00", "end": "20:00"}}})
+    assert ok.status_code == 200, ok.text

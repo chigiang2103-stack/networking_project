@@ -104,7 +104,8 @@ class SyncLoop:
             hb = {"policy_version": self.pm.version, "day": vn_day(now).isoformat(),
                   "used_today_sec": self.st.used_today_sec, "state": self.state_fn(),
                   "wall_time": wall.isoformat(timespec="seconds") + "Z",
-                  "queue_len": self.store.queue_len()}
+                  "queue_len": self.store.queue_len(),
+                  "groups_sec": {g: min(int(s), 86400) for g, s in list(self.st.group_used.items())[:20]}}
             acks = list(self.cmds.pending_acks[:100])
             if acks:
                 hb["acks"] = acks

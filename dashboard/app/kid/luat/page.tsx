@@ -15,8 +15,6 @@ export default function KidRulesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="font-kid text-4xl font-extrabold">Luật nào đã thay đổi</h1>
-      <p className="-mt-3 text-kid-muted">Mỗi lần Bố/Mẹ đổi luật, em đều thấy ở đây.</p>
       {d.error && !d.data ? (
         <p role="alert" className={CARD}>
           Chưa xem được lúc này. Em hãy mở lại từ biểu tượng OGK ở góc màn hình nhé.

@@ -81,3 +81,13 @@ def test_exempt_matches_self_and_subdomains_only():
     assert is_exempt("edu.vn") and is_exempt("abc.edu.vn.") and is_exempt("A.MOET.gov.vn")
     assert is_exempt("tongdai111.vn")
     assert not is_exempt("notedu.vn") and not is_exempt("edu.vn.evil.com")
+
+
+def test_group_window_days_and_hours():
+    from datetime import datetime
+    from ogk_core.schedule import in_window
+    w = {"days": "0000011", "start": "19:00", "end": "20:00"}
+    sat = datetime(2026, 11, 14, 19, 30)  # Saturday
+    assert in_window(w, sat)
+    assert not in_window(w, sat.replace(hour=20))  # end is exclusive
+    assert not in_window(w, datetime(2026, 11, 11, 19, 30))  # Wednesday

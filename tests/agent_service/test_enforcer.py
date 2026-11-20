@@ -295,3 +295,14 @@ def test_limited_web_group_counts_and_blocks(env, fc):
     enf.web_groups = lambda: {"social"}
     run(enf, fc, 61)
     assert enf.blocked_groups == {"social"}
+
+
+def test_group_window_closes_grouped_app_and_its_web_group(env, adapter, fc, notices):
+    # fake clock is 10:00 on a Wednesday in Vietnam: the game window (weekend evenings) is closed
+    enf, *_ = env({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {},
+                             "windows": {"game": {"days": "0000011", "start": "19:00", "end": "20:00"}}},
+                   "apps": {"block": [], "allow": [], "group_of": {"puzzle.exe": "game"}}})
+    adapter.add_proc(30, "puzzle.exe")
+    run(enf, fc, 2)
+    assert 30 in adapter.killed and "game" in enf.blocked_groups
+    assert any("ngoài giờ" in n["title"] and "19:00" in n["message"] for n in notices.drain())

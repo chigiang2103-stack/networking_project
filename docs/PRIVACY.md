@@ -32,6 +32,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `child.id` | Khóa chính hồ sơ trẻ | Đến khi PH xóa trẻ (`DELETE /api/children/{id}`) | Hệ thống |
 | `child.parent_id` | Quyền sở hữu, chống IDOR | Như trên | Hệ thống |
 | `child.nickname_enc` | Tên gọi của trẻ để hiển thị; mã hóa AES-GCM, không dùng họ tên thật | Như trên | PH, Trẻ (của mình) |
+| `daily_usage.groups_json` | Số giây đã dùng theo từng nhóm (Học tập, Giải trí, Mạng xã hội, Trò chơi) trong ngày, do máy gửi kèm heartbeat; để phụ huynh và bé thấy "Giải trí còn 15p" và tỉ lệ theo nhóm | 90 ngày; xóa khi "Xóa toàn bộ dữ liệu của con tôi" | PH, Trẻ |
 | `child.consent_at` | Thời điểm trẻ bấm "Em đã hiểu và đồng ý" lần đầu: bằng chứng đã giải thích và trẻ đồng ý (NĐ 13/2023) | Như trên | PH, Trẻ |
 | `child.birth_year` | Chỉ **năm sinh** (không ngày/tháng): chọn chính sách theo độ tuổi và từ chối khi cho thấy ≥ 18 tuổi (chống lạm dụng, spec 5.3 dòng 10) | Như trên | PH |
 | `child.created_at` | Ngày tạo hồ sơ | Như trên | PH |
@@ -141,7 +142,7 @@ Chặn tên miền chỉ đối chiếu *tên miền* trong truy vấn DNS; agen
   Lưu ý: xóa `usage` cũng đặt lại bộ đếm giờ **hôm nay** trên máy trẻ (trẻ có lại đủ hạn mức của ngày).
   Lưu ý: theo spec, thao tác này **không** xóa `audit_log`, `command`, `policy` — nhật ký còn lại tối đa 90 ngày.
 - **Chưa có tự xóa:** `session` và `enroll_code` hết hạn, các phiên bản `policy` cũ (server) và bảng `usage` (agent: mỗi ngày một dòng tổng số giây) không nằm trong tác vụ 90 ngày; chúng chỉ mất khi xóa trẻ/gỡ agent. Đây là điểm cần bổ sung nếu triển khai lâu dài.
-- **Ứng dụng nào được ghi nhận:** `app_start`/`app_stop` chỉ ghi cho ứng dụng có trong danh sách chặn/cho phép hoặc được xếp nhóm ở trang Quy tắc (service chạy ở session 0 không thấy cửa sổ nào đang mở). Vì vậy mục "ứng dụng dùng nhiều" của báo cáo chỉ gồm các ứng dụng đó.
+- **Ứng dụng nào được ghi nhận:** `app_start`/`app_stop` chỉ ghi cho ứng dụng có trong danh sách chặn/cho phép hoặc được xếp nhóm ở mục Ứng dụng & Khung giờ (service chạy ở session 0 không thấy cửa sổ nào đang mở). Vì vậy mục "ứng dụng dùng nhiều" của báo cáo chỉ gồm các ứng dụng đó.
 - **Không rời máy chủ của gia đình/nhóm:** server chạy trong LAN sau Caddy; không dùng dịch vụ phân tích, quảng cáo, đám mây hay bên thứ ba nào. Danh mục cấm của đề bài cấm gửi dữ liệu cho bên thứ ba.
 
 ## 5. Biện pháp bảo vệ (spec 5.1–5.2)

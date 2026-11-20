@@ -49,11 +49,35 @@ def summary(db: Session, child_id: int, range: Literal["day", "week"], today: da
                for t in ("blocked_app", "blocked_domain")}
     pending = db.scalar(select(func.count()).where(m.KidRequest.child_id == child_id,
                                                    m.KidRequest.status == "pending"))
+    # seconds per group over the range, as the computers reported them in heartbeats
+    groups: dict[str, int] = {}
+    groups_today: dict[str, int] = {}
+    per_day: dict[str, dict[str, int]] = {}
+    for day, raw in db.execute(select(m.DailyUsage.day, m.DailyUsage.groups_json).where(
+            m.DailyUsage.child_id == child_id, m.DailyUsage.day >= first, m.DailyUsage.day <= today,
+            m.DailyUsage.groups_json.is_not(None))):
+        for g, sec in json.loads(raw).items():
+            groups[g] = groups.get(g, 0) + int(sec)
+            per_day.setdefault(day.isoformat(), {})
+            per_day[day.isoformat()][g] = per_day[day.isoformat()].get(g, 0) + int(sec)
+            if day == today:
+                groups_today[g] = groups_today.get(g, 0) + int(sec)
+    for d in days:
+        d["groups"] = per_day.get(d["day"], {})
+    total = sum(d["used_sec"] for d in days)
+    by_group = sorted(({"group": g, "sec": s} for g, s in groups.items()), key=lambda x: -x["sec"])
+    other = total - sum(groups.values())
+    if other > 0:  # time in apps/sites that belong to no group
+        by_group.append({"group": "other", "sec": other})
+    whole = sum(x["sec"] for x in by_group) or 1
+    for x in by_group:
+        x["pct"] = round(100 * x["sec"] / whole)
     return {"range": range, "days": days,
             "top_apps": [{"subject": s, "duration_sec": int(d)} for s, d in top_apps],
             "top_domains": [{"subject": s, "count": c} for s, c in top_domains],
             "blocked": {"apps": blocked["blocked_app"], "domains": blocked["blocked_domain"]},
-            "pending_requests": pending, "limit_today_sec": today_limit_sec(db, child_id, today)}
+            "pending_requests": pending, "limit_today_sec": today_limit_sec(db, child_id, today),
+            "by_group": by_group, "groups_today": groups_today}
 
 
 def _cell(v):

@@ -69,7 +69,7 @@ def decide(qname: str, policy_body: dict, categories: dict[str, str],
                             reason=f"Trang này thuộc nhóm {CATEGORY_LABELS.get(cat, cat)}")
         if cat in d.get("limit_categories", []) and cat in blocked_groups:
             return Decision("block", category=cat,
-                            reason=f"Hôm nay em đã dùng hết giờ cho nhóm {CATEGORY_LABELS.get(cat, cat)}")
+                            reason=f"Hôm nay nhóm {CATEGORY_LABELS.get(cat, cat)} đã hết giờ hoặc đang ngoài giờ")
     if d.get("safesearch") and q in SAFESEARCH:  # also for allowed names: allow ≠ unfiltered
         return Decision("cname", target=SAFESEARCH[q], category=cat)
     return Decision("forward", category=cat)

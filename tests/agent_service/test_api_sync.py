@@ -352,3 +352,10 @@ def test_policy_changed_push_triggers_immediate_heartbeat(syncenv):
         t.cancel()
     asyncio.run(asyncio.wait_for(go(), 5))
     assert len(srv.hb) >= 2 and srv.hb[-1]["policy_version"] == 2
+
+
+def test_heartbeat_reports_seconds_per_group(syncenv):
+    srv, loop, *_ = syncenv
+    loop.st.group_used = {"game": 125.7, "education": 40.0}
+    asyncio.run(loop.run_once())
+    assert srv.hb[-1]["groups_sec"] == {"game": 125, "education": 40}

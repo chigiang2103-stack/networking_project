@@ -2,15 +2,11 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Brand } from "@/components/brand"
-import { SlotBars } from "@/components/day-ribbon"
-import { Button } from "@/components/ui/button"
+import { Sparkles } from "lucide-react"
+import { GlassLogo, GlassStage } from "@/components/glass/stage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ApiError, send, setCsrf, errText } from "@/lib/api"
-
-// A sample day for the picture on the left: allowed from 7:00 to 21:00.
-const DAY = "0".repeat(14) + "1".repeat(28) + "0".repeat(6)
+import { ApiError, errText, send, setCsrf } from "@/lib/api"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -34,43 +30,50 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-svh lg:grid-cols-[1.1fr_1fr]">
-      <section className="flex flex-col justify-between gap-10 bg-[#10263b] px-6 py-8 text-[#f6f9f8] sm:px-12 lg:py-12">
-        <Brand />
-        <div>
-          <h1 className="max-w-[13ch] text-4xl leading-[1.08] font-bold tracking-tight sm:text-5xl lg:text-6xl">Cùng con dùng máy tính vừa đủ.</h1>
-          <ul className="mt-6 flex max-w-md flex-col gap-2.5 text-[#f6f9f8]/75 lg:mt-8 lg:text-lg">
-            <li>Con luôn thấy biểu tượng OGK và biết luật nào đang áp dụng.</li>
-            <li>Con xem được đúng những gì bố mẹ xem.</li>
-            <li>Dữ liệu tự xóa sau 90 ngày.</li>
-          </ul>
-        </div>
-        <SlotBars row={DAY} onInk className="h-10 lg:h-14" />
-      </section>
-      <section className="flex items-center px-6 py-10 sm:px-12">
-        <form onSubmit={submit} className="mx-auto flex w-full max-w-sm flex-col gap-5">
-          <div>
-            <h2 className="text-2xl font-bold">Đăng nhập</h2>
-            <p className="mt-1 text-muted-foreground">Dành cho phụ huynh: xem hôm nay của con và chỉnh luật dùng máy.</p>
+    <GlassStage>
+      <main className="g-center">
+        <section className="g-hero">
+          <span className="g-chip g-glass g-sheen">
+            <Sparkles aria-hidden /> Người Bạn Đồng Hành · Minh bạch &amp; Đồng thuận
+          </span>
+          <h1 className="g-h1">
+            <span className="ln">
+              <span>Cùng con dùng máy</span>
+            </span>
+            <span className="ln">
+              <span>vừa đủ, minh bạch</span>
+            </span>
+          </h1>
+          <p className="g-blurb">Bé luôn thấy biểu tượng OGK và biết luật nào đang áp dụng. Không chụp màn hình, không lưu lịch sử URL. Dữ liệu tự xóa sau 90 ngày.</p>
+        </section>
+        <form onSubmit={submit} className="g-panel g-card big g-sheen flex flex-col gap-4" aria-labelledby="login-h">
+          <div className="flex items-center gap-3">
+            <GlassLogo />
+            <div>
+              <h2 id="login-h" className="text-xl font-bold">
+                Đăng nhập
+              </h2>
+              <p className="text-sm text-[var(--ink-muted)]">Dành cho phụ huynh</p>
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 bg-card" />
+            <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-12" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="password">Mật khẩu</Label>
-            <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 bg-card" />
+            <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12" />
           </div>
           {error && (
-            <p role="alert" className="text-sm font-medium text-destructive">
+            <p role="alert" className="text-sm font-semibold text-destructive">
               {error}
             </p>
           )}
-          <Button type="submit" disabled={busy} className="h-12 text-base">
+          <button type="submit" disabled={busy} className="g-btn fill h-12 justify-center text-base" style={{ height: 48 }}>
             {busy ? "Đang đăng nhập…" : "Đăng nhập"}
-          </Button>
+          </button>
         </form>
-      </section>
-    </main>
+      </main>
+    </GlassStage>
   )
 }

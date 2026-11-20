@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ogk_core import app_rules, schedule
 from ogk_core.clock import vn_day, vn_local
+from ogk_core.domain_rules import CATEGORY_LABELS
 from ogk_core.policy import author_label
 from ogk_core.screentime import GRACE_SEC, IDLE_LIMIT_SEC, ScreenTime
 
@@ -160,19 +161,28 @@ class Enforcer:
                 self.events.record("app_stop", ent["name"], min(int(now - ent["start"]), 86400))
         return {e["group"] for e in self._known.values() if e["group"] and not e["killed"]}
 
-    def _kill_groups(self, groups: set[str], policy: dict) -> None:
+    def _kill_groups(self, groups: set[str], policy: dict, closed: set[str] = frozenset()) -> None:
+        """Close apps of groups whose budget is used up or whose window is closed right now."""
         for pid, ent in self._known.items():
             if ent["group"] in groups:
                 self.a.kill_tree(pid)
                 if not ent["killed"]:
                     ent["killed"] = True
+                    g = ent["group"]
+                    label = CATEGORY_LABELS.get(g, g)
                     self.events.record("blocked_app", ent["name"])
+                    if g in closed:
+                        w = policy["quota"]["windows"][g]
+                        title, body = (f"Nhóm {label} đang ngoài giờ",
+                                       f"Nhóm {label} chỉ dùng được từ {w['start']} đến {w['end']}. ")
+                    else:
+                        title, body = (f"Hết giờ cho nhóm {label}",
+                                       f"Em đã dùng hết thời gian cho nhóm {label} hôm nay. ")
                     self.notices.push(
-                        "blocked_app", f"Hết giờ cho nhóm {ent['group']}",
-                        f"Em đã dùng hết thời gian cho nhóm {ent['group']} hôm nay. "
-                        f"Luật do {author_label(policy)} đặt. "
+                        "blocked_app", title,
+                        body + f"Luật do {author_label(policy)} đặt. "
                         "Nếu cần thêm giờ, em bấm nút xin thêm giờ nhé.",
-                        subject=ent["name"], can_appeal=False, key=f"grp:{ent['group']}",
+                        subject=ent["name"], can_appeal=False, key=f"grp:{g}",
                         min_interval=NOTICE_GAP_SEC)
 
     # ---- main tick ----
@@ -197,9 +207,10 @@ class Enforcer:
             self.notices.push("quota_warning", f"Còn {w} phút nữa nhé",
                               f"Hôm nay em còn {w} phút dùng máy. Luật do "
                               f"{author_label(policy)} đặt.")
-        self.blocked_groups = frozenset(res.blocked_groups)
-        if res.blocked_groups:
-            self._kill_groups(res.blocked_groups, policy)
+        closed = {g for g, w in policy["quota"].get("windows", {}).items() if not schedule.in_window(w, local)}
+        self.blocked_groups = frozenset(res.blocked_groups) | closed
+        if self.blocked_groups:
+            self._kill_groups(set(self.blocked_groups), policy, closed)
         if res.remaining_sec is None and not self._no_limit_noticed:  # every parent action is shown to the child
             self.notices.push("info", "Hôm nay không giới hạn giờ",
                               "Bố/Mẹ đã bỏ giới hạn thời gian cho riêng hôm nay. Khung giờ được dùng máy vẫn như cũ.")

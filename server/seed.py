@@ -1,6 +1,7 @@
 """Seed demo data / generate keys. Run from server/: `python seed.py [--gen-env | --demo-data]`."""
 import base64
 import csv
+import json
 import os
 import sys
 import uuid
@@ -56,8 +57,9 @@ def demo_data(db) -> bool:
     db.add(dev)
     db.flush()
     for back, minutes in enumerate((48, 95, 120, 60, 85, 30, 75)):  # today first
+        split = {"education": minutes * 33, "entertainment": minutes * 15, "game": minutes * 6}  # seconds
         db.add(m.DailyUsage(device_id=dev.id, child_id=child.id, day=vn_day(now) - timedelta(days=back),
-                            used_sec=minutes * 60))
+                            used_sec=minutes * 60, groups_json=json.dumps(split)))
 
     def ev(type, subject, back_hours, duration=None):
         db.add(m.Event(idem_key=str(uuid.uuid4()), ts=now - timedelta(hours=back_hours), device_id=dev.id,

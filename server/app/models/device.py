@@ -50,3 +50,4 @@ class DailyUsage(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("child.id", ondelete="CASCADE"))
     used_sec: Mapped[int] = mapped_column(default=0)
+    groups_json: Mapped[str | None]  # {"game": 1200, …} seconds per group, from the heartbeat

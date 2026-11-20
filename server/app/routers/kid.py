@@ -90,7 +90,10 @@ def me(request: Request, child_id: int = Depends(current_kid), db: DbSession = D
     used = db.scalar(select(func.coalesce(func.sum(m.DailyUsage.used_sec), 0))
                      .where(m.DailyUsage.child_id == child_id, m.DailyUsage.day == today))
     out = children.to_out(c, settings)
-    return {"nickname": out["nickname"], "consent_at": out["consent_at"],
+    rep = reports.summary(db, child_id, "day", today)
+    return {"id": child_id, "nickname": out["nickname"], "consent_at": out["consent_at"],
+            "quota_groups": body["quota"].get("groups", {}), "windows": body["quota"].get("windows", {}),
+            "groups_today": rep["groups_today"],
             "used_sec": int(used), "limit_sec": reports.today_limit_sec(db, child_id, today),
             "schedule_today": body["schedule"][today.weekday()],
             "has_device": db.scalar(select(func.count()).select_from(m.Device).where(

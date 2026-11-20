@@ -123,7 +123,7 @@ Do `server/seed.py` tạo:
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 333 passed trong khoảng 26 giây (macOS, Python 3.14)
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 338 passed trong khoảng 25 giây (macOS, Python 3.14)
 .venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 9 kịch bản
 ```
 
@@ -138,7 +138,7 @@ Do `server/seed.py` tạo:
 
 ## Tình trạng kiểm chứng (trung thực)
 
-Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 333 test):
+Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 338 test):
 - Server: xác thực, chính sách có chữ ký, ghép đôi, heartbeat, sự kiện, lệnh khẩn, yêu cầu của con, báo cáo, xóa dữ liệu.
 - Logic agent: `ogk_core` (chính sách, lịch, quota, luật tên miền/ứng dụng), `service` (bộ ép luật, DNS proxy, đồng bộ, WebSocket, netguard, Local API) với bộ giả lập Windows (`FakeWinAdapter`).
 - Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị. Chạy trên TLS thật với ghim SPKI.

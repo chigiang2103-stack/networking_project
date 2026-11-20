@@ -30,10 +30,27 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+HHMM = Annotated[str, StringConstraints(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$")]
+
+
+class GroupWindow(_Strict):
+    """Hours a group may be used: days is Mon..Sun as 7 chars of 0/1, start < end, same day."""
+    days: Annotated[str, StringConstraints(pattern=r"^[01]{7}$")] = "1111111"
+    start: HHMM
+    end: HHMM
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.start >= self.end:
+            raise ValueError("giờ bắt đầu phải trước giờ kết thúc")
+        return self
+
+
 class Quota(_Strict):
     weekday_min: Minutes
     weekend_min: Minutes
     groups: dict[str, Minutes | None] = {}
+    windows: dict[LimitCategory, GroupWindow] = {}
 
 
 class AppRule(_Strict):
@@ -140,6 +157,9 @@ class HeartbeatIn(_Strict):
     wall_time: NaiveUtc
     queue_len: Annotated[int, Field(ge=0)]
     acks: Annotated[list[int], Field(max_length=100)] = []
+    # seconds used today per app/web group (education, game, …), for the parent's overview
+    groups_sec: Annotated[dict[Annotated[str, StringConstraints(max_length=24)],
+                               Annotated[int, Field(ge=0, le=86400)]], Field(max_length=20)] = {}
 
 
 class EventIn(_Strict):

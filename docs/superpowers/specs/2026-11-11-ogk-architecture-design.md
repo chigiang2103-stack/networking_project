@@ -271,6 +271,8 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 
 **Khởi động:** ghi lại DNS gốc từng card (làm upstream) → đặt DNS card = `127.0.0.1` / `::1` → tạo luật firewall `OGK-*` → flush cache. **Dừng hẳn / gỡ:** khôi phục DNS gốc, xóa luật `OGK-*`.
 
+**Khung giờ nhóm** (`quota.windows[nhóm] = {days, start, end}`, thứ Hai đầu tiên, giờ Việt Nam): ngoài khung giờ, ứng dụng thuộc nhóm bị đóng và tên miền nhóm đó ở mức "Hạn chế" bị chặn, như khi hết ngân sách nhóm. Heartbeat gửi thêm `groups_sec` (giây theo nhóm hôm nay), server lưu ở `daily_usage.groups_json` (migration 0003) để hiện trạng thái nhóm và tỉ lệ theo nhóm trong báo cáo.
+
 **Thứ tự quyết định** (chuẩn hóa: chữ thường, bỏ dấu chấm cuối; khớp miền con bằng duyệt hậu tố):
 
 1. Miễn chặn NT6 → chuyển tiếp.

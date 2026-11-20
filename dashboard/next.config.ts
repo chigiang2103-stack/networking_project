@@ -1,6 +1,9 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   // Production: Caddy serves dashboard and API on one origin. Dev only: proxy to FastAPI.
   async rewrites() {
     if (process.env.NODE_ENV === "production") return []

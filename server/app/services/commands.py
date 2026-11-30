@@ -1,9 +1,11 @@
+from datetime import timedelta
 from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models as m
+from ..clock import vn_day
 
 CommandType = Literal["lock_now", "unlock", "add_minutes", "take_break", "lift_limit", "wipe_local"]
 
@@ -15,9 +17,18 @@ def create(db: Session, device: m.Device, type: CommandType, minutes: int | None
     return c
 
 
-def pending(db: Session, device_id: int) -> list[m.Command]:
-    return list(db.scalars(select(m.Command).where(
-        m.Command.device_id == device_id, m.Command.acked_at.is_(None)).order_by(m.Command.id)))
+def _stale(c: m.Command, now) -> bool:
+    """Time grants are for the Vietnam day they were sent, a break for its own minutes;
+    lock, unlock and wipe wait for the machine however long it is off."""
+    if c.type in ("add_minutes", "lift_limit"):
+        return vn_day(c.created_at) != vn_day(now)
+    return c.type == "take_break" and now >= c.created_at + timedelta(minutes=c.minutes or 0)
+
+
+def pending(db: Session, device_id: int, now) -> list[m.Command]:
+    rows = db.scalars(select(m.Command).where(
+        m.Command.device_id == device_id, m.Command.acked_at.is_(None)).order_by(m.Command.id))
+    return [c for c in rows if not _stale(c, now)]
 
 
 def mark_delivered(db: Session, ids: list[int], now) -> None:

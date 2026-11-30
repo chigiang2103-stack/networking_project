@@ -306,3 +306,14 @@ def test_group_window_closes_grouped_app_and_its_web_group(env, adapter, fc, not
     run(enf, fc, 2)
     assert 30 in adapter.killed and "game" in enf.blocked_groups
     assert any("ngoài giờ" in n["title"] and "19:00" in n["message"] for n in notices.drain())
+
+
+def test_blocked_game_renamed_to_explorer_is_killed(env, adapter, fc, tmp_path):
+    import hashlib
+    game = tmp_path / "explorer.exe"
+    game.write_bytes(b"game")
+    sha = hashlib.sha256(b"game").hexdigest()
+    enf, *_ = env({"apps": {"block": [{"name": "game.exe", "sha256": sha}], "allow": [], "group_of": {}}})
+    adapter.add_proc(10, "explorer.exe", exe=str(game))
+    run(enf, fc, 2)
+    assert 10 in adapter.killed

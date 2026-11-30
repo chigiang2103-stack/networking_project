@@ -49,6 +49,9 @@ class Store:
         self._run("INSERT OR REPLACE INTO policy_cache VALUES(1,?,?,?,?)",
                   (version, json.dumps(body), signature, received))
 
+    def confirm_policy(self, received: str) -> None:
+        self._run("UPDATE policy_cache SET received_server_time=?", (received,))
+
     def load_policy(self) -> tuple[int, dict, str, str] | None:
         r = self._all("SELECT version, body, signature, received_server_time FROM policy_cache")
         return (r[0][0], json.loads(r[0][1]), r[0][2], r[0][3]) if r else None
@@ -61,9 +64,12 @@ class Store:
         rows = {"*": state["used_sec"], "#bonus": state["bonus_sec"], "#grace": state["grace_sec"],
                 **{g: v for g, v in state["group_used"].items()},
                 **{f"#warn{m}": 1 for m in state["warned"]}}
+        lifted = state.get("no_limit_day")
         with self._lock:
             self._db.execute("DELETE FROM usage WHERE day_key=?", (day,))
             self._db.executemany("INSERT INTO usage VALUES(?,?,?)", [(day, g, v) for g, v in rows.items()])
+            if lifted and lifted >= day:  # may already be the next day around midnight
+                self._db.execute("INSERT OR REPLACE INTO usage VALUES(?,'#nolimit',1)", (lifted,))
             self._db.commit()
 
     def load_screentime(self, day: str) -> dict | None:
@@ -71,7 +77,7 @@ class Store:
         if not rows:
             return None
         return {"day": day, "used_sec": rows.get("*", 0.0), "bonus_sec": rows.get("#bonus", 0.0),
-                "grace_sec": rows.get("#grace", 0.0),
+                "grace_sec": rows.get("#grace", 0.0), "no_limit_day": day if "#nolimit" in rows else None,
                 "warned": [int(g[5:]) for g in rows if g.startswith("#warn")],
                 "group_used": {g: v for g, v in rows.items() if not g.startswith("#") and g != "*"}}
 

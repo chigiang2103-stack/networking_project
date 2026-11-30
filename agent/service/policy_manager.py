@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import datetime
 
 from ogk_core import policy as core_policy
 
@@ -21,6 +22,7 @@ class PolicyManager:
         cached = store.load_policy()
         self._body = cached[1] if cached else None
         self._signature = cached[2] if cached else None
+        self._confirmed = datetime.fromisoformat(cached[3].replace("Z", "")) if cached else None
 
     @property
     def version(self) -> int:
@@ -40,13 +42,21 @@ class PolicyManager:
             log.warning("chính sách bị từ chối: %s", e)
             return False
         self._store.set_secret("child_id", str(body["child_id"]))
-        self._store.save_policy(body["version"], body, signature, _iso(self._clock.now()))
-        self._body, self._signature = body, signature
+        now = self._clock.now()
+        self._store.save_policy(body["version"], body, signature, _iso(now))
+        self._body, self._signature, self._confirmed = body, signature, now
         self._fallback_announced = False
         return True
 
+    def confirm(self) -> None:
+        """The server (over the pinned channel) says the cached version is still the latest: the 7 days
+        restart, so rules nobody edits do not expire on a machine that is online."""
+        self._confirmed = self._clock.now()
+        self._store.confirm_policy(_iso(self._confirmed))
+        self._fallback_announced = False
+
     def effective(self) -> dict:
-        body, fallback = core_policy.effective(self._body, self._clock.now(), self._default)
+        body, fallback = core_policy.effective(self._body, self._clock.now(), self._default, self._confirmed)
         if fallback and not self._fallback_announced:
             self._fallback_announced = True
             self._notices.push(

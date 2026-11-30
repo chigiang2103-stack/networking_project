@@ -25,7 +25,7 @@ def handle(db: Session, device: m.Device, hb: HeartbeatIn, now, data_key: bytes)
         row.groups_json = json.dumps(hb.groups_sec, sort_keys=True)
     for cmd_id in hb.acks:
         commands.ack(db, device.id, cmd_id, now)  # only this device's commands
-    pend = commands.pending(db, device.id)
+    pend = commands.pending(db, device.id, now)
     ids = [c.id for c in pend]
     replies = db.scalars(select(m.KidRequest).where(
         m.KidRequest.device_id == device.id, m.KidRequest.resolved_at >= now - timedelta(hours=24)))

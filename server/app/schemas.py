@@ -188,7 +188,7 @@ class UninstallIn(_Strict):
 # ---- kid requests ----
 class KidRequestIn(_Strict):
     type: Literal["more_time", "wrong_block"]
-    subject: Annotated[str, StringConstraints(min_length=1, max_length=253)]
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=253)]
     minutes: Annotated[int, Field(ge=5, le=120)] | None = None
 
     @model_validator(mode="after")
@@ -196,7 +196,7 @@ class KidRequestIn(_Strict):
         if self.type == "more_time" and self.minutes is None:
             raise ValueError("more_time cần số phút")
         if self.type == "wrong_block":
-            Domain_adapter.validate_python(self.subject)  # raises -> 422
+            self.subject = Domain_adapter.validate_python(self.subject)  # lower case; raises -> 422
         return self
 
 

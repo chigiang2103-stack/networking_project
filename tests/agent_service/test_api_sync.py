@@ -359,3 +359,25 @@ def test_heartbeat_reports_seconds_per_group(syncenv):
     loop.st.group_used = {"game": 125.7, "education": 40.0}
     asyncio.run(loop.run_once())
     assert srv.hb[-1]["groups_sec"] == {"game": 125, "education": 40}
+
+
+def test_online_device_keeps_parent_rules_when_nobody_edits_them_for_7_days(syncenv, fc):
+    srv, loop, pm, store, clock, *_ = syncenv
+    srv.policy, srv.latest = signed(2), 2
+    asyncio.run(loop.run_once())
+    for day in range(1, 10):
+        fc.advance(86400)
+        srv.server_time = f"2026-11-{11 + day}T03:00:00Z"
+        asyncio.run(loop.run_once())
+    assert pm.effective()["version"] == 2 and not pm.fallback
+
+
+def test_heartbeat_for_another_version_does_not_confirm_the_cached_one(syncenv, fc):
+    srv, loop, pm, store, clock, *_ = syncenv
+    srv.policy, srv.latest = signed(2), 2
+    asyncio.run(loop.run_once())
+    srv.policy, srv.latest = (signed(3)[0], "bad"), 3  # a newer version exists but cannot be accepted
+    fc.advance(8 * 86400)
+    srv.server_time = "2026-11-19T03:00:00Z"
+    asyncio.run(loop.run_once())
+    assert pm.effective()["version"] == 0

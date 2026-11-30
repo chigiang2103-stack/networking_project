@@ -20,6 +20,7 @@ def purge(db: Session, now, days: int = 90) -> dict[str, int]:
                                     ("audit_log", m.AuditLog, m.AuditLog.ts))}
     out["daily_usage"] = db.execute(
         delete(m.DailyUsage).where(m.DailyUsage.day < cutoff.date())).rowcount
+    out["session"] = db.execute(delete(m.Session).where(m.Session.expires_at < now)).rowcount  # holds an IP
     db.commit()
     return out
 

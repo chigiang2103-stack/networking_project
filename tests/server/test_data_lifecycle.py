@@ -68,9 +68,21 @@ def test_purge_removes_91_day_old_keeps_89_day_old(parent_client, device, db):
         db.add(m.AuditLog(ts=ts, actor="system", action=f"old{age}", child_id=device["child_id"]))
     db.commit()
     out = retention.purge(db, now)
-    assert out == {"event": 1, "kid_request": 1, "command": 1, "audit_log": 1, "daily_usage": 1}
+    assert out == {"event": 1, "kid_request": 1, "command": 1, "audit_log": 1, "daily_usage": 1,
+                   "session": 0}
     db.expire_all()
     assert db.query(m.Event).count() == 1 and db.query(m.KidRequest).count() == 1
     assert db.query(m.Command).count() == 1 and db.query(m.DailyUsage).count() == 1
     assert db.query(m.AuditLog).filter_by(action="old91").count() == 0
     assert db.query(m.AuditLog).filter_by(action="old89").count() == 1
+
+
+def test_purge_removes_expired_sessions_and_keeps_live_ones(parent_client, db):
+    now = utcnow()
+    db.add(m.Session(id_hash="old", parent_id=parent_client.parent_id, csrf_token="x", ip="192.0.2.1",
+                     expires_at=now - timedelta(seconds=1)))
+    db.commit()
+    retention.purge(db, now)
+    db.expire_all()
+    assert db.get(m.Session, "old") is None
+    assert parent_client.get("/api/auth/me").status_code == 200

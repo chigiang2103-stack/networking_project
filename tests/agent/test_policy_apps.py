@@ -109,3 +109,23 @@ def test_group_by_exe_name_and_shell_never_blocked():
     assert not match_app("explorer.exe", None, pol).blocked  # NT6
     assert author_label({"author": "parent:1"}) == "Bố/Mẹ"
     assert author_label({"author": "system"}) == author_label({}) == "OGK (luật mặc định)"
+
+
+@pytest.mark.parametrize("name", ["explorer.exe", "osk.exe", "narrator.exe", "magnify.exe"])
+def test_game_renamed_to_a_windows_tool_is_still_blocked(name):
+    d = match_app(name, SHA, POL, exe="C:\\Users\\An\\Games\\" + name)
+    assert d.blocked and d.group == "game"
+
+
+@pytest.mark.parametrize("exe", [r"C:\Windows\explorer.exe", r"c:\windows\System32\osk.exe",
+                                 r"\\?\C:\Windows\SysWOW64\osk.exe"])
+def test_real_windows_tools_are_never_blocked(exe):
+    name = exe.rsplit("\\", 1)[1]
+    pol = {"apps": {"block": [{"name": name}], "allow": [], "group_of": {}}}
+    assert not match_app(name, None, pol, exe=exe).blocked  # NT6
+
+
+@pytest.mark.parametrize("exe", [r"C:\Windows\Temp\osk.exe", r"C:\Windows\System32\..\..\Games\osk.exe",
+                                 r"C:\WindowsX\osk.exe"])
+def test_lookalike_paths_get_no_exemption(exe):
+    assert match_app("osk.exe", SHA, POL, exe=exe).blocked

@@ -108,7 +108,7 @@ class Enforcer:
     def _evaluate(self, pid: int, ent: dict, policy: dict) -> None:
         """(Re)decide one process; used on first sight, on policy change and when its hash arrives."""
         sha = self._hash_cache.get(ent["key"]) if ent["key"] else None
-        d = app_rules.match_app(ent["name"], sha, policy)
+        d = app_rules.match_app(ent["name"], sha, policy, ent["exe"])
         ent["group"], ent["relevant"] = d.group, self._relevant(ent["name"], sha, d.group, policy)
         if d.blocked and not ent["blocked"]:
             ent["blocked"] = True
@@ -143,7 +143,7 @@ class Enforcer:
                         self._request_hash(key)
                     ent = self._known[p.pid] = {"name": p.name.lower(), "group": None, "start": now,
                                                 "killed": False, "blocked": False, "relevant": False,
-                                                "started": False, "key": key}
+                                                "started": False, "key": key, "exe": p.exe}
                     self._evaluate(p.pid, ent, policy)
                 elif reeval or (ent["key"] and ent["key"] in self._hash_cache and not ent.get("hashed")):
                     if hashing and ent["key"] is None:  # first seen when no rule needed a hash

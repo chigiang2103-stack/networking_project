@@ -12,7 +12,7 @@ from ..config import Settings
 from ..db import get_db
 from ..schemas import KidRequestIn, KidSessionIn
 from ..security import tokens
-from ..services import audit, children, policy, reports
+from ..services import audit, children, enrollment, policy, reports
 from ..services import requests as kid_requests
 
 router = APIRouter(prefix="/api/kid")
@@ -123,12 +123,11 @@ def new_request(body: KidRequestIn, request: Request, child_id: int = Depends(cu
                 db: DbSession = Depends(get_db)):
     # the request is tied to the computer the child last used: approving "more time" sends the
     # add_minutes command there
-    dev = db.scalars(select(m.Device).where(m.Device.child_id == child_id, m.Device.revoked_at.is_(None))
-                     .order_by(m.Device.last_seen.desc().nulls_last(), m.Device.id.desc())).first()
+    dev = enrollment.latest_active(db, child_id)
     if dev is None:
         raise HTTPException(409, "Máy của em chưa được ghép đôi với Bố/Mẹ")
     try:
-        r = kid_requests.create(db, dev, body.type, body.subject.strip(), body.minutes, utcnow())
+        r = kid_requests.create(db, dev, body.type, body.subject, body.minutes, utcnow())
     except kid_requests.TooMany as e:
         raise HTTPException(429, "Em đã gửi nhiều yêu cầu rồi, hãy chờ Bố/Mẹ trả lời nhé") from e
     return kid_requests.to_out(r, request.app.state.settings.data_key)

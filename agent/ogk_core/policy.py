@@ -42,11 +42,13 @@ def accept(new_body: dict, signature: str, pubkey_b64: str, child_id: int, curre
         raise PolicyRejected("phiên bản không mới hơn")
 
 
-def effective(cached_body: dict | None, now: datetime, default_input: dict) -> tuple[dict, bool]:
-    """Return (policy, is_fallback). Fallback when no cache or issued_at older than expires_after_days."""
+def effective(cached_body: dict | None, now: datetime, default_input: dict,
+              confirmed: datetime | None = None) -> tuple[dict, bool]:
+    """Return (policy, is_fallback). Fallback when no cache, or when both issued_at and the last time the
+    server confirmed this version are older than expires_after_days."""
     if cached_body is not None:
         issued = datetime.fromisoformat(cached_body["issued_at"].replace("Z", ""))
-        if now - issued <= timedelta(days=cached_body.get("expires_after_days", 7)):
+        if now - max(issued, confirmed or issued) <= timedelta(days=cached_body.get("expires_after_days", 7)):
             return cached_body, False
     return {**default_input, "version": 0, "author": DEFAULT_AUTHOR}, True
 

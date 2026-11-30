@@ -42,3 +42,31 @@ def test_fallback_after_7_days_notice_and_audit_once(tmp_path, store, clock, fc,
     # a new policy ends the fallback; falling back again would announce again
     new_issue = (clock.now()).isoformat(timespec="seconds") + "Z"
     assert pm.apply(*signed(3, issued=new_issue)) and not pm.effective()["version"] == 0
+
+
+def test_server_confirming_the_same_version_keeps_the_policy_past_7_days(tmp_path, store, clock, fc, notices, audit):
+    pm = mk(tmp_path, store, clock, notices, audit)
+    pm.apply(*signed(2))
+    fc.advance(6 * 86400)
+    pm.confirm()  # a heartbeat said version 2 is still the latest
+    fc.advance(6 * 86400)  # 12 days after issued_at, 6 after the server last confirmed it
+    assert pm.effective()["version"] == 2 and not pm.fallback
+
+
+def test_confirmation_survives_an_agent_restart(tmp_path, store, clock, fc, notices, audit):
+    pm = mk(tmp_path, store, clock, notices, audit)
+    pm.apply(*signed(2))
+    fc.advance(6 * 86400)
+    pm.confirm()
+    fc.advance(6 * 86400)
+    assert mk(tmp_path, store, clock, notices, audit).effective()["version"] == 2
+
+
+def test_7_days_without_confirmation_falls_back_and_reconnecting_restores_the_policy(tmp_path, store, clock, fc, notices, audit):
+    pm = mk(tmp_path, store, clock, notices, audit)
+    pm.apply(*signed(2))
+    pm.confirm()
+    fc.advance(8 * 86400)
+    assert pm.effective()["version"] == 0
+    pm.confirm()
+    assert pm.effective()["version"] == 2

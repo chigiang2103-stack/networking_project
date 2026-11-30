@@ -93,7 +93,8 @@ phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục 
 - Báo cáo "ứng dụng dùng nhiều" và hạn mức theo nhóm chỉ tính cho ứng dụng có trong danh sách chặn/cho phép hoặc
   được xếp nhóm ở trang Quy tắc: service chạy ở session 0 không thấy cửa sổ của phiên người dùng.
 - Số giây nhàn rỗi do tray (chạy trong phiên của trẻ) báo về nên có thể bị giả mạo; xem `docs/THREATMODEL.md` dòng 13.
-- `explorer.exe`, `osk.exe`, `narrator.exe`, `magnify.exe` không bao giờ bị chặn dù có trong luật (vỏ Windows và công cụ trợ năng).
+- `explorer.exe`, `osk.exe`, `narrator.exe`, `magnify.exe` không bao giờ bị chặn dù có trong luật (vỏ Windows và công cụ trợ năng), với điều kiện tệp nằm đúng trong
+  `C:\Windows`, `System32` hoặc `SysWOW64`; game đổi tên thành `explorer.exe` ở thư mục khác vẫn bị chặn.
 - Thư viện Python của agent được cài vào Python chung và không bị gỡ cùng OGK.
 
 ## Xử lý sự cố

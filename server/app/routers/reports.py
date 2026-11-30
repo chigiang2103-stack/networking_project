@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/children")
 
 @router.get("/{child_id}/reports")
 def get_report(child_id: int, range: Literal["day", "week"] = "day",
-               format: Literal["json", "csv"] = "json", today: date | None = None,
+               format: Literal["json", "csv"] = "json", today: Annotated[date | None, Query(ge=date(2000, 1, 1))] = None,
                parent=Depends(current_parent), db: DbSession = Depends(get_db)):
     children.get_child(db, parent.id, child_id)
     today = today or vn_day(utcnow())

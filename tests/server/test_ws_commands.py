@@ -1,9 +1,11 @@
 import time
+from datetime import timedelta
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from app import models as m
+from app.clock import utcnow
 from app.services import commands
 
 
@@ -53,7 +55,7 @@ def test_lock_now_arrives_over_ws_and_ack_sets_acked_at(client, parent_client, d
 def test_command_without_ws_is_not_delivered(parent_client, device, db):
     r = _cmd(parent_client, device, type="add_minutes", minutes=15)
     assert r.status_code == 200 and r.json()["delivered"] is False
-    assert [c.id for c in commands.pending(db, device["device_id"])] == [r.json()["id"]]
+    assert [c.id for c in commands.pending(db, device["device_id"], utcnow())] == [r.json()["id"]]
     assert db.query(m.AuditLog).filter_by(action="command.add_minutes").count() == 1
 
 
@@ -106,3 +108,37 @@ def test_take_break_needs_minutes_and_lift_limit_does_not(parent_client, device)
     assert parent_client.post(url, json={"type": "take_break"}).status_code == 422
     assert parent_client.post(url, json={"type": "take_break", "minutes": 15}).status_code == 200
     assert parent_client.post(url, json={"type": "lift_limit"}).status_code == 200
+
+
+def _hb_cmds(client, device):
+    hb = {"policy_version": 1, "day": "2026-11-11", "used_today_sec": 0, "state": "active",
+          "wall_time": "2026-11-11T08:00:00Z", "queue_len": 0}
+    r = client.post("/api/device/heartbeat", json=hb, headers=device["headers"])
+    return [c["type"] for c in r.json()["commands"]]
+
+
+def _aged(db, device, age, *types):
+    for t in types:
+        db.add(m.Command(device_id=device["device_id"], type=t, created_at=utcnow() - age,
+                         minutes=15 if t in ("add_minutes", "take_break") else None))
+    db.commit()
+
+
+def test_commands_about_today_are_not_delivered_on_a_later_day(client, device, db):
+    _aged(db, device, timedelta(days=1), "add_minutes", "lift_limit")
+    assert _hb_cmds(client, device) == []
+
+
+def test_break_that_is_already_over_is_not_delivered(client, device, db):
+    _aged(db, device, timedelta(minutes=16), "take_break")
+    assert _hb_cmds(client, device) == []
+
+
+def test_lock_unlock_and_wipe_wait_for_the_machine_however_long(client, device, db):
+    _aged(db, device, timedelta(days=3), "lock_now", "unlock", "wipe_local")
+    assert _hb_cmds(client, device) == ["lock_now", "unlock", "wipe_local"]
+
+
+def test_fresh_commands_are_delivered(client, device, db):
+    _aged(db, device, timedelta(seconds=1), "add_minutes", "lift_limit", "take_break")
+    assert _hb_cmds(client, device) == ["add_minutes", "lift_limit", "take_break"]

@@ -8,7 +8,7 @@ from .. import models as m
 from ..config import Settings
 from ..errors import Conflict, NotFound
 from ..security import field_crypto
-from . import audit, children, commands, policy
+from . import audit, children, commands, enrollment, policy
 
 MAX_PENDING = 20
 
@@ -60,6 +60,13 @@ async def resolve(db: Session, owner_id: int, req_id: int, status: Literal["appr
         raise NotFound()
     if req.status != "pending":
         raise Conflict("Yêu cầu đã được xử lý")
+    more_time = status == "approved" and req.type == "more_time"
+    if more_time:
+        dev = db.get(m.Device, req.device_id)
+        if dev.revoked_at is not None:  # asked on a machine that was removed since
+            dev = enrollment.latest_active(db, req.child_id)
+        if dev is None:
+            raise Conflict("Bé không còn máy nào được ghép đôi nên chưa cho thêm giờ được")
     req.status = status
     req.resolved_at = now
     if reply:
@@ -67,11 +74,10 @@ async def resolve(db: Session, owner_id: int, req_id: int, status: Literal["appr
     actor = f"parent:{owner_id}"
     audit.record(db, actor=actor, action="request.resolve", child_id=req.child_id,
                  target=f"request:{req.id}", ip=ip, new={"status": status, "type": req.type})
-    push = None
-    if status == "approved" and req.type == "more_time":
-        dev = db.get(m.Device, req.device_id)
+    push, changed = None, None
+    if more_time:
         cmd = commands.create(db, dev, "add_minutes", minutes or req.minutes, now)  # commits
-        push = (req.device_id, commands.to_msg(cmd), cmd)
+        push = (dev.id, commands.to_msg(cmd), cmd)
     elif status == "approved" and req.type == "wrong_block":
         child = children.get_child(db, owner_id, req.child_id)
         cur = policy.current(db, child.id)
@@ -81,10 +87,12 @@ async def resolve(db: Session, owner_id: int, req_id: int, status: Literal["appr
         new = policy.create_version(db, child, data, actor, settings.policy_sk, now)
         audit.record(db, actor=actor, action="policy.update", child_id=child.id,
                      target=f"policy v{new.version}", ip=ip)
-        for d in db.scalars(select(m.Device).where(m.Device.child_id == child.id,
-                                                   m.Device.revoked_at.is_(None))):
-            await hub.send(d.id, {"type": "policy_changed", "version": new.version})
+        changed = new.version
     db.commit()
+    if changed:  # after the commit: the machine fetches the policy the moment it hears about it
+        for d in enrollment.list_devices(db, req.child_id):
+            if d.revoked_at is None:
+                await hub.send(d.id, {"type": "policy_changed", "version": changed})
     if push:
         if await hub.send(push[0], push[1]):
             push[2].delivered_at = now

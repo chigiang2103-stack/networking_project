@@ -99,3 +99,18 @@ def test_limited_category_blocks_only_when_its_budget_is_used_up():
     d = decide("youtube.com", p, CATS, {"entertainment"})
     assert d.action == "block" and "hết giờ" in d.reason
     assert decide("youtube.com", pol(), CATS, {"entertainment"}).action == "cname"  # not limited
+
+
+@pytest.mark.parametrize("q,target", [
+    ("www.google.co.jp", "forcesafesearch.google.com"), ("google.com.sg", "forcesafesearch.google.com"),
+    ("www.google.de", "forcesafesearch.google.com"), ("www.google.cat", "forcesafesearch.google.com"),
+    ("cn.bing.com", "strict.bing.com")])
+def test_safesearch_covers_every_country_domain(q, target):
+    d = decide(q, pol(), CATS)
+    assert (d.action, d.target) == ("cname", target)
+
+
+@pytest.mark.parametrize("q", ["mail.google.com", "docs.google.com", "google.evil.com", "notgoogle.de",
+                               "www.google.com.evil.vn", "forcesafesearch.google.com"])
+def test_safesearch_leaves_other_names_alone(q):
+    assert decide(q, pol(), CATS).action == "forward"

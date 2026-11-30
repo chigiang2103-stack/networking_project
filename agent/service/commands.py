@@ -49,6 +49,8 @@ class CommandHandler:
             self._store.mark_cmd(cid)
             self.pending_acks.append(cid)
             return False
+        if t in ("add_minutes", "lift_limit"):  # on disk before the command counts as done
+            self._store.save_screentime(self._st.to_state())
         self._store.mark_cmd(cid)
         self.pending_acks.append(cid)
         return True

@@ -99,3 +99,9 @@ def test_audit_pagination_and_other_parent_404(parent_client, other_parent_clien
     p2 = parent_client.get(url, params={"page": 2}).json()
     assert p2["has_more"] is False and len(p2["items"]) >= 1  # + the device.enroll row
     assert other_parent_client.get(url).status_code == 404
+
+
+def test_report_day_out_of_range_is_rejected_not_a_crash(parent_client, device):
+    for rng in ("day", "week"):
+        assert _get(parent_client, device, range=rng, today="0001-01-01").status_code == 422
+        assert _get(parent_client, device, range=rng, today="9999-12-31").status_code == 200

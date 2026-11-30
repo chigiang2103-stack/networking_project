@@ -11,9 +11,10 @@ Khi máy bật lên, OGK sẽ báo cho em biết.
 - Em dùng máy bao lâu.
 - Giờ em dùng.
 - Lúc OGK chặn một thứ gì đó.
+- Lý do em viết khi em xin thêm giờ. Em gửi thì Bố/Mẹ mới thấy.
 
 ## OGK KHÔNG ghi lại gì?
-- Không ghi em gõ chữ gì.
+- Không ghi em gõ chữ gì trên máy.
 - Không chụp ảnh màn hình của em.
 - Không đọc tin nhắn, thư hay bài làm của em.
 - Không biết em đang ở đâu.

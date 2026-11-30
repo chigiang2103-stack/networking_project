@@ -91,6 +91,12 @@ def list_devices(db: Session, child_id: int) -> list[m.Device]:
                            .order_by(m.Device.id)))
 
 
+def latest_active(db: Session, child_id: int) -> m.Device | None:
+    """The computer the child used last, among those still paired."""
+    return db.scalars(select(m.Device).where(m.Device.child_id == child_id, m.Device.revoked_at.is_(None))
+                      .order_by(m.Device.last_seen.desc().nulls_last(), m.Device.id.desc())).first()
+
+
 def revoke(db: Session, dev: m.Device, actor: str, ip: str | None, now) -> None:
     if dev.revoked_at is None:
         dev.revoked_at = now

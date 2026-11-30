@@ -24,7 +24,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `parent.locked_until` | Thời điểm hết khóa tạm 15 phút | Như trên | Hệ thống |
 | `parent.role` | Phân quyền (`parent`/`admin`) | Như trên | Hệ thống, Admin |
 | `parent.created_at` | Ngày tạo tài khoản | Như trên | PH, Admin |
-| `session.id_hash` | Khóa phiên; chỉ lưu SHA-256 của token 32 byte | 12 giờ; logout xóa dòng (xóa dòng hết hạn: spec chưa quy định) | Hệ thống |
+| `session.id_hash` | Khóa phiên; chỉ lưu SHA-256 của token 32 byte | 12 giờ; logout xóa dòng; dòng hết hạn bị job hằng ngày xóa | Hệ thống |
 | `session.parent_id` | Gắn phiên với phụ huynh | Như trên | Hệ thống |
 | `session.csrf_token` | Chống CSRF (`X-CSRF-Token`) | Như trên | Hệ thống |
 | `session.ip` | Ghi nhận nguồn phiên. **Ứng viên loại bỏ**: chưa có chức năng nào trong spec đọc cột này (IP đã có trong `audit_log.ip`) | Như trên | Hệ thống |
@@ -73,13 +73,13 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `event.policy_id` | Luật nào gây ra sự kiện, để giải thích "vì sao bị chặn" (NT4). Agent hiện **không điền** trường này (luôn rỗng) → ứng viên loại bỏ | 90 ngày | PH, Trẻ |
 | `command.id` | Khóa chính (`cmd_id`) | 90 ngày | Hệ thống |
 | `command.device_id` | Máy nhận lệnh | 90 ngày | Hệ thống |
-| `command.type` | `lock_now`/`unlock`/`add_minutes`/`wipe_local` | 90 ngày | PH |
-| `command.minutes` | Số phút cộng thêm (cho `add_minutes`) | 90 ngày | PH |
+| `command.type` | `lock_now`/`unlock`/`add_minutes`/`take_break`/`lift_limit`/`wipe_local` | 90 ngày | PH |
+| `command.minutes` | Số phút cộng thêm (`add_minutes`) hoặc số phút nghỉ (`take_break`) | 90 ngày | PH |
 | `command.created_at`, `.delivered_at`, `.acked_at` | Theo dõi giao lệnh; đo độ trễ lệnh khẩn (M4) | 90 ngày | PH, Hệ thống |
 | `kid_request.id` | Khóa chính | 90 ngày; xóa theo trẻ | Hệ thống |
 | `kid_request.child_id`, `.device_id` | Yêu cầu của trẻ nào, từ máy nào | 90 ngày | PH, Trẻ |
 | `kid_request.type` | `more_time` / `wrong_block` (NT3) | 90 ngày | PH, Trẻ |
-| `kid_request.subject` | Miền/ứng dụng bị chặn nhầm | 90 ngày | PH, Trẻ |
+| `kid_request.subject` | Tên miền bị chặn nhầm, hoặc **lý do trẻ tự viết** khi xin thêm giờ (tối đa 253 ký tự; lưu dạng rõ, không mã hóa như `reply_enc`) | 90 ngày | PH, Trẻ |
 | `kid_request.minutes` | Số phút xin thêm | 90 ngày | PH, Trẻ |
 | `kid_request.status` | `pending`/`approved`/`denied` | 90 ngày | PH, Trẻ |
 | `kid_request.reply_enc` | Lời phản hồi của PH gửi trẻ; mã hóa AES-GCM | 90 ngày | PH, Trẻ |
@@ -101,7 +101,7 @@ ACL: SYSTEM + Administrators ghi. Tài khoản trẻ là Standard User.
 
 | Bảng.cột | Mục đích | Thời hạn lưu | Ai xem được |
 |---|---|---|---|
-| `policy_cache.version`, `.body`, `.signature`, `.received_server_time` | Áp chính sách khi offline; kiểm chữ ký, chống quay lui; tính hạn 7 ngày | Đến khi có bản mới thay thế | Dịch vụ agent; thư mục có ACL |
+| `policy_cache.version`, `.body`, `.signature`, `.received_server_time` | Áp chính sách khi offline; kiểm chữ ký, chống quay lui; `received_server_time` là lần cuối server xác nhận bản này còn mới nhất, dùng tính hạn 7 ngày | Đến khi có bản mới thay thế | Dịch vụ agent; thư mục có ACL |
 | `usage.day_key` | Ngày tính theo giờ tin cậy, múi giờ Asia/Ho_Chi_Minh | Spec chưa quy định thời hạn dọn; xóa bởi `wipe_local` | Dịch vụ agent; trẻ thấy qua tray/`/kid` |
 | `usage.group` | Nhóm ứng dụng (ngân sách theo nhóm) | Như trên | Như trên |
 | `usage.used_sec` | Giây đã dùng, bộ đếm quota | Như trên | Như trên |
@@ -110,7 +110,7 @@ ACL: SYSTEM + Administrators ghi. Tài khoản trẻ là Standard User.
 | `event_queue.sent` | Cờ đã gửi | Như trên | Dịch vụ agent |
 | `clock.server_time_at_sync`, `.monotonic_at_sync` | Hai mốc để tính `trusted_now` (M6) | Ghi đè mỗi lần đồng bộ | Dịch vụ agent |
 | `clock.last_trusted_time` | Mốc không lùi khi khởi động lại offline | Ghi đè liên tục | Dịch vụ agent |
-| `secrets.device_id`, `.refresh_token`, `.policy_pubkey` | Xác thực thiết bị với server; khóa công khai kiểm chữ ký. Mã hóa DPAPI phạm vi máy | Đến khi gỡ cài đặt/thu hồi | Chỉ SYSTEM giải mã được |
+| `secrets.device_id`, `.refresh_token`, `.policy_pubkey` | Xác thực thiết bị với server; khóa công khai kiểm chữ ký. Mã hóa DPAPI phạm vi máy | Đến khi gỡ cài đặt/thu hồi | SYSTEM, Administrators (DPAPI phạm vi máy; trẻ không đọc được tệp nhờ ACL) |
 | `processed_cmds.cmd_id` | Chống thực thi lệnh hai lần | Spec chưa quy định | Dịch vụ agent |
 | `pending_requests` | Yêu cầu của trẻ (xin thêm giờ, báo chặn nhầm) chưa gửi được lên server | Xóa khi gửi xong hoặc khi server từ chối | Dịch vụ agent |
 | Tệp `tray.token` | Mã để tray gọi Local API 127.0.0.1 | Tạo lại mỗi lần service khởi động | SYSTEM, phiên đăng nhập của trẻ (chỉ đọc) |

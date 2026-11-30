@@ -148,4 +148,4 @@ Do `server/seed.py` tạo:
 
 ## Tài liệu
 
-[`docs/PRIVACY.md`](docs/PRIVACY.md) · [`docs/PRIVACY_KID.md`](docs/PRIVACY_KID.md) · [`docs/THREATMODEL.md`](docs/THREATMODEL.md) · [`docs/AI_USAGE.md`](docs/AI_USAGE.md) · [`docs/BaoCaoKyThuatMang.md`](docs/BaoCaoKyThuatMang.md)
+[`docs/PRIVACY.md`](docs/PRIVACY.md) · [`docs/PRIVACY_KID.md`](docs/PRIVACY_KID.md) · [`docs/THREATMODEL.md`](docs/THREATMODEL.md) · [`docs/AI_USAGE.md`](docs/AI_USAGE.md) · [`docs/BaoCaoKyThuatMang.md`](docs/BaoCaoKyThuatMang.md) · [`docs/KetNoiThietBi.md`](docs/KetNoiThietBi.md)

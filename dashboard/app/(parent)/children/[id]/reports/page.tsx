@@ -11,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Button } from "@/components/ui/button"
 import { useLoad } from "@/hooks/use-load"
 import { api } from "@/lib/api"
-import { formatSeconds } from "@/lib/time"
+import { shortDuration } from "@/lib/time"
 import type { Report } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -69,7 +69,7 @@ export default function ReportsPage() {
               </CardHeader>
               <CardContent>
                 {r.range === "day" ? (
-                  <p className="text-3xl font-semibold">{formatSeconds(r.days[0]?.used_sec ?? 0)}</p>
+                  <p className="text-3xl font-semibold">{shortDuration(r.days[0]?.used_sec ?? 0)}</p>
                 ) : (
                   <UsageChart days={r.days} />
                 )}
@@ -84,7 +84,7 @@ export default function ReportsPage() {
               </CardContent>
             </Card>
             <div className="grid gap-4 md:grid-cols-2">
-              <TopList title="Ứng dụng dùng nhiều nhất" empty="Chưa có dữ liệu ứng dụng." rows={r.top_apps.slice(0, 10).map((a) => ({ name: a.subject, value: formatSeconds(a.duration_sec) }))} />
+              <TopList title="Ứng dụng dùng nhiều nhất" empty="Chưa có dữ liệu ứng dụng." rows={r.top_apps.slice(0, 10).map((a) => ({ name: a.subject, value: shortDuration(a.duration_sec) }))} />
               <TopList title="Trang web truy cập nhiều nhất" empty="Chưa có dữ liệu trang web." rows={r.top_domains.slice(0, 10).map((d) => ({ name: d.subject, value: `${d.count} lần` }))} />
             </div>
             <Card>

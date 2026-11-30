@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sparkles } from "lucide-react"
 import { GlassLogo, GlassStage } from "@/components/glass/stage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -34,7 +33,7 @@ export default function LoginPage() {
       <main className="g-center">
         <section className="g-hero">
           <span className="g-chip g-glass g-sheen">
-            <Sparkles aria-hidden /> Người Bạn Đồng Hành · Minh bạch &amp; Đồng thuận
+            Người Bạn Đồng Hành · Minh bạch &amp; Đồng thuận
           </span>
           <h1 className="g-h1">
             <span className="ln">

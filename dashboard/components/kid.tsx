@@ -118,26 +118,27 @@ export function ConsentCard({ nickname, onDone }: { nickname: string; onDone: ()
     }
   }
   return (
-    <section aria-labelledby="consent-h" className={cn(CARD, "border-kid-grape")}>
-      <h2 id="consent-h" className="font-kid text-2xl font-bold">
+    <section aria-labelledby="consent-h" className={cn(CARD, "border-kid-grape p-4 sm:p-4")}>
+      <h2 id="consent-h" className="font-kid text-xl font-bold">
         {nickname} ơi, OGK kể em nghe nhé
       </h2>
-      <ul className="mt-3 flex flex-col gap-2">
+      <ul className="mt-2 flex flex-col gap-1 text-sm leading-snug">
         {[
-          "OGK giúp em dùng máy tính vừa đủ giờ mỗi ngày.",
-          "OGK ghi tên ứng dụng và tên trang web em mở. OGK không ghi những gì em gõ, không chụp màn hình.",
-          "Em và Bố/Mẹ xem được cùng một thông tin.",
-          "Khi cần, em xin thêm giờ hoặc báo trang bị chặn nhầm ngay ở đây.",
+          "Giúp em dùng máy vừa đủ giờ",
+          "Ghi tên ứng dụng và trang web em mở",
+          "Không ghi em gõ gì, không chụp màn hình",
+          "Em và Bố/Mẹ xem cùng một thông tin",
+          "Em xin thêm giờ, báo chặn nhầm ở đây",
         ].map((t) => (
-          <li key={t} className="flex gap-3">
-            <Check className="mt-1 size-5 shrink-0 text-kid-leaf" aria-hidden />
+          <li key={t} className="flex gap-2">
+            <Check className="mt-0.5 size-4 shrink-0 text-kid-leaf" aria-hidden />
             {t}
           </li>
         ))}
       </ul>
-      <div className="mt-5 flex flex-wrap items-center gap-4">
-        <button type="button" onClick={agree} disabled={busy} className={cn(BIG_BTN, "bg-kid-grape text-kid-grape-ink")}>
-          <Check className="size-6" aria-hidden /> {busy ? "Đang gửi…" : "Em đã hiểu và đồng ý"}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4">
+        <button type="button" onClick={agree} disabled={busy} className={cn(BIG_BTN, "min-h-12 px-4 text-base bg-kid-grape text-kid-grape-ink")}>
+          <Check className="size-5" aria-hidden /> {busy ? "Đang gửi…" : "Em đã hiểu và đồng ý"}
         </button>
         <Link href="/kid/quyen-rieng-tu" className="min-h-11 py-2 font-semibold underline underline-offset-4">
           Đọc kỹ hơn

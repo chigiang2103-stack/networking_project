@@ -43,7 +43,7 @@ export function DomainList({ id, label, hint, items, onChange }: { id: string; l
             className="h-11"
           />
         </div>
-        <Button type="button" onClick={add} className="min-h-11" aria-label={`Thêm vào ${label}`}>
+        <Button type="button" variant="outline" onClick={add} className="min-h-11" aria-label={`Thêm vào ${label}`}>
           <Plus aria-hidden /> Thêm
         </Button>
       </div>

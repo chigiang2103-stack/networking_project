@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLoad } from "@/hooks/use-load"
 import { api, errText, send } from "@/lib/api"
+import { offlineNote } from "@/lib/commands"
 import type { Device } from "@/lib/types"
 import { formatVn } from "@/lib/time"
 import { parseMinutes } from "@/lib/minutes"
@@ -95,7 +96,7 @@ function DeviceCard({ d, onChanged }: { d: Device; onChanged: () => void }) {
       }
       if (type === "take_break") body = { type, minutes: 15 }
       const r = await send<{ id: number; delivered: boolean }>(`/api/devices/${d.id}/commands`, "POST", body)
-      setSent(r.delivered ? "Đã gửi tới máy" : "Sẽ gửi khi máy online")
+      setSent(r.delivered ? "Đã gửi tới máy" : `Đã ghi nhận: ${offlineNote(type)}`)
     } catch (e) {
       toast.error(errText(e))
     }

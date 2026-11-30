@@ -22,7 +22,7 @@ export function SlotBars({ row, current, onInk, className }: { row: string; curr
           key={i}
           className={cn(
             "slot flex-1 rounded-[3px]",
-            row[i] === "1" ? cn("h-full", onInk ? "bg-[#36c79c]" : "bg-brand") : cn("h-1/3", onInk ? "bg-white/15" : "bg-muted"),
+            row[i] === "1" ? cn("h-full", onInk ? "bg-[#36c79c]" : "bg-brand") : cn("h-1/3", onInk ? "bg-foreground/15" : "bg-muted"),
           )}
         />
       ))}

@@ -32,12 +32,12 @@ export function formatMinutes(min: number): string {
 
 export const formatSeconds = (sec: number) => (sec > 0 && sec < 60 ? "dưới 1 phút" : formatMinutes(sec / 60))
 
-/** Compact Vietnamese duration: 45p, 1g 45p (spaced) or 1g45 (tight, for the weekly strip). */
-export function shortDuration(sec: number, tight = false): string {
+/** Compact Vietnamese duration, the one format parents see: <1p, 45p, 1g 45p, 2g. */
+export function shortDuration(sec: number): string {
+  if (sec > 0 && sec < 60) return "<1p"
   const m = Math.floor(sec / 60)
   if (m < 60) return `${m}p`
   const h = Math.floor(m / 60)
   const r = m % 60
-  if (tight) return `${h}g${String(r).padStart(2, "0")}`
   return r ? `${h}g ${r}p` : `${h}g`
 }

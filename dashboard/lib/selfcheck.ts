@@ -42,6 +42,7 @@ assert.equal(matchPreset({ ...p911, quota: { ...p911.quota, weekday_min: 100 } }
 import { shortDuration } from "./time"
 assert.equal(shortDuration(45 * 60), "45p")
 assert.equal(shortDuration(105 * 60), "1g 45p")
-assert.equal(shortDuration(100 * 60, true), "1g40")
+assert.equal(shortDuration(0), "0p")
+assert.equal(shortDuration(30), "<1p")
 assert.equal(shortDuration(120 * 60), "2g")
 console.log("selfcheck ok")

@@ -39,7 +39,7 @@ function Item({ r, onDone }: { r: KidRequest; onDone: () => void }) {
       toast.success(status === "approved" ? "Đã đồng ý yêu cầu" : "Đã từ chối yêu cầu")
       onDone()
     } catch (e) {
-      toast.error(e instanceof ApiError && e.status === 409 ? "Yêu cầu này đã được xử lý rồi" : errText(e))
+      toast.error(errText(e))
       if (e instanceof ApiError && e.status === 409) onDone()
     } finally {
       setBusy(false)

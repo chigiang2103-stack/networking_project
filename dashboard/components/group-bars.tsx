@@ -2,7 +2,9 @@ import { GROUP_LABEL } from "@/lib/groups"
 import { shortDuration } from "@/lib/time"
 import type { Report } from "@/lib/types"
 
-const COLOR: Record<string, string> = { education: "var(--g-accent, var(--brand))", entertainment: "#fbbf24", social: "#60a5fa", game: "#c084fc", other: "rgba(var(--ink-rgb, 120,120,120), .45)" }
+// study leads in the accent; the rest are ink steps, so they stay apart whatever accent the parent picks
+const ink = (a: number) => `rgba(var(--ink-rgb, 120, 120, 120), ${a})`
+const COLOR: Record<string, string> = { education: "var(--g-accent, var(--brand))", entertainment: ink(0.85), social: ink(0.65), game: ink(0.5), other: ink(0.3) }
 
 /** Share of screen time per group, from what the computer reported (apps + "Hạn chế" sites). */
 export function GroupBars({ rows }: { rows: Report["by_group"] }) {

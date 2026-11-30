@@ -23,9 +23,9 @@ const LEVELS: [Level, string][] = [
   ["allow", "Cho phép"],
 ]
 const LEVEL_ON: Record<Level, string> = {
-  block: "bg-destructive text-white",
-  limit: "bg-sun text-[#10263b]",
-  allow: "bg-brand text-brand-foreground",
+  block: "bg-destructive/20 text-destructive",
+  limit: "bg-sun-soft text-sun",
+  allow: "bg-foreground/15 text-foreground",
 }
 
 const CATEGORIES: [Category, string][] = [

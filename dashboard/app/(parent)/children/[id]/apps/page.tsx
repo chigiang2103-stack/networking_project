@@ -123,12 +123,12 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
             return (
               <fieldset key={g} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
                 <legend className="sr-only">{GROUP_LABEL[g]}</legend>
-                <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-base font-semibold" aria-hidden>
                     {GROUP_LABEL[g]}
                   </p>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor={`b-${g}`}>Tối đa (phút/ngày)</Label>
+                  <div className="flex items-center gap-3">
+                    <Label htmlFor={`b-${g}`} className="text-muted-foreground">Tối đa (phút/ngày)</Label>
                     <Input id={`b-${g}`} type="number" inputMode="numeric" min={0} max={1440} placeholder="Không giới hạn" value={r.budget} onChange={(e) => setRule(g, { budget: e.target.value })} className="h-11 w-40" />
                   </div>
                 </div>
@@ -190,7 +190,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                         {r.name}
                         {r.sha256 && (
                           <span title={r.sha256} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold">
-                            <BadgeCheck className="size-3.5" aria-hidden /> SHA-256 ✓
+                            <BadgeCheck className="size-3.5" aria-hidden /> SHA-256
                           </span>
                         )}
                       </span>
@@ -236,7 +236,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                 ))}
               </select>
             </div>
-            <Button type="button" onClick={add} className="min-h-11">
+            <Button type="button" variant="outline" onClick={add} className="min-h-11">
               <Plus aria-hidden /> Thêm
             </Button>
           </div>
@@ -258,7 +258,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
           {err}
         </p>
       )}
-      <div className="sticky bottom-0 -mx-6 border-t bg-[rgba(var(--glass-rgb),.85)] px-6 py-3 backdrop-blur">
+      <div className="sticky -bottom-7 -mx-6 -mb-7 border-t bg-[rgb(var(--glass-rgb))] px-6 py-3">
         <Button type="submit" disabled={saving} className="min-h-11">
           {saving ? "Đang lưu…" : "Lưu thay đổi"}
         </Button>

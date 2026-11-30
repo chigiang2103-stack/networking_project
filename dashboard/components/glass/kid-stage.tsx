@@ -32,7 +32,7 @@ function Report_({ disabled }: { disabled?: boolean }) {
   return (
     <section className="g-card g-sheen" aria-labelledby="k-rep">
       <div className="g-k">
-        <span id="k-rep">Báo cáo của con</span>
+        <span id="k-rep">Báo cáo của em</span>
         <div role="group" aria-label="Khoảng thời gian" className="flex gap-1">
           {(["today", "week"] as const).map((r) => (
             <button key={r} type="button" disabled={disabled} aria-pressed={range === r} onClick={() => setRange(r)} className={cn("min-h-8 rounded-full px-3 text-xs font-bold", range === r ? "bg-[var(--ink)] text-[rgb(var(--glass-rgb))]" : "")}>
@@ -97,10 +97,10 @@ export function KidStage({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <header className="g-header" style={{ left: "calc(48 * var(--u))" }}>
+      <header className="g-header g-kid-left">
         <div>
           <p className="g-hello">
-            <span className="g-pulse" aria-hidden /> Chế độ Máy của Trẻ · Công khai
+            <span className="g-pulse still" aria-hidden /> Chế độ Máy của Trẻ · Công khai
           </p>
           <p className="g-title">{k ? `Xin chào, ${k.nickname}` : " "}</p>
         </div>
@@ -130,7 +130,7 @@ export function KidStage({ children }: { children: React.ReactNode }) {
 
       {k && (
         <>
-          <section className="g-kid-main g-hide-under-drawer" aria-labelledby="k-time">
+          <section className="g-kid-main g-card g-hide-under-drawer" aria-labelledby="k-time">
             <h1 id="k-time" className="sr-only">
               Thời gian dùng máy hôm nay
             </h1>
@@ -157,9 +157,20 @@ export function KidStage({ children }: { children: React.ReactNode }) {
 
           <aside className="g-rail g-kid-rail" aria-label="Quyền và yêu cầu của em">
             {!k.consent_at && <ConsentCard nickname={k.nickname} onDone={me.reload} />}
+            <section className="g-card g-sheen" aria-labelledby="k-ask">
+              <p id="k-ask" className="g-k">
+                Xin thêm giờ
+              </p>
+              <div className="mt-3 flex flex-col gap-3">
+                <AskTimeForm disabled={!k.has_device} onSent={reqs.reload} />
+                <WrongBlockButton disabled={!k.has_device} onSent={reqs.reload} />
+                {!k.has_device && <p className="g-sub">Máy của em chưa được ghép đôi với Bố/Mẹ nên chưa gửi được.</p>}
+                {reqs.data && reqs.data.length > 0 && <MyRequests items={reqs.data} bare />}
+              </div>
+            </section>
             <section className="g-card g-sheen" aria-labelledby="k-rights">
               <p id="k-rights" className="g-k">
-                Quyền hôm nay của con
+                Quyền hôm nay của em
               </p>
               {states.length ? (
                 <div className="g-pills">
@@ -174,24 +185,13 @@ export function KidStage({ children }: { children: React.ReactNode }) {
                 <p className="g-sub">Hôm nay không có giới hạn riêng cho nhóm nào.</p>
               )}
             </section>
-            <section className="g-card g-sheen" aria-labelledby="k-ask">
-              <p id="k-ask" className="g-k">
-                Xin thêm giờ
-              </p>
-              <div className="mt-3 flex flex-col gap-3">
-                <AskTimeForm disabled={!k.has_device} onSent={reqs.reload} />
-                <WrongBlockButton disabled={!k.has_device} onSent={reqs.reload} />
-                {!k.has_device && <p className="g-sub">Máy của em chưa được ghép đôi với Bố/Mẹ nên chưa gửi được.</p>}
-                {reqs.data && reqs.data.length > 0 && <MyRequests items={reqs.data} bare />}
-              </div>
-            </section>
             <Report_ />
           </aside>
         </>
       )}
 
       {drawer && (
-        <section className="g-drawer" style={{ left: "calc(48 * var(--u))" }} role="dialog" aria-modal="false" aria-labelledby="k-drawer-h" data-lenis-prevent>
+        <section className="g-drawer g-kid-left" role="dialog" aria-modal="false" aria-labelledby="k-drawer-h" data-lenis-prevent>
           <div className="g-drawer-head">
             <div>
               <h2 id="k-drawer-h">{drawer[0]}</h2>

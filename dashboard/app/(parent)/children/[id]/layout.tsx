@@ -20,7 +20,7 @@ const NAV = [
   ["", "Tổng quan", "Bé hôm nay", LayoutGrid],
   ["/apps", "Ứng dụng & Khung giờ", "Hạn mức mỗi ngày, ngân sách và khung giờ từng nhóm, ứng dụng bị chặn, lịch tuần", AppWindow],
   ["/web", "Lọc web DNS", "Lọc ở tầng DNS theo tên miền, không giải mã HTTPS", ShieldCheck],
-  ["/reports", "Báo cáo 90 ngày", "Chỉ là con số thời lượng; dữ liệu tự xóa sau 90 ngày", ChartColumn],
+  ["/reports", "Báo cáo ngày & tuần", "Chỉ là con số thời lượng; dữ liệu tự xóa sau 90 ngày", ChartColumn],
   ["/requests", "Yêu cầu từ con", "Bé xin thêm giờ hoặc báo chặn nhầm, kèm lý do", Inbox],
   ["/remote", "Điều khiển từ xa", "Mọi lệnh đều hiện thông báo công khai trên máy bé", RadioTower],
   ["/profile", "Hồ sơ & Độ tuổi", "Mẫu luật theo tuổi, sự đồng ý của bé, xóa dữ liệu", UserRound],

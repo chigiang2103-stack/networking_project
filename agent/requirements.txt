@@ -1,0 +1,7 @@
+# Agent trên Windows: phần lõi + adapter Windows + tray
+-r requirements-core.txt
+pywin32
+psutil
+pystray
+pillow
+pywebview

@@ -1,0 +1,66 @@
+import subprocess
+
+import pytest
+
+from ogk_win import adapter as ad
+from ogk_win import netcfg
+
+
+def test_dhcp_sources_from_registry_values():
+    guids = {"Ethernet": "{A}", "Wi-Fi": "{B}"}
+    ns = {("ipv4", "{A}"): "", ("ipv6", "{A}"): "", ("ipv4", "{B}"): "192.168.1.1", ("ipv6", "{B}"): " "}
+    got = netcfg.dhcp_sources(["Ethernet", "Wi-Fi", "Unknown"], guids, lambda f, g: ns[(f, g)])
+    assert got == {"ipv4": ["Ethernet"], "ipv6": ["Ethernet", "Wi-Fi"]}
+
+
+def test_restore_dhcp_card_goes_back_to_dhcp_not_static():
+    restore = netcfg.build_set_dns_argv("Ethernet", ["192.168.1.1"], "ipv4", was_dhcp=True)
+    assert restore == [["netsh", "interface", "ipv4", "set", "dnsservers", "name=Ethernet", "source=dhcp"]]
+    takeover = netcfg.build_set_dns_argv("Ethernet", ["127.0.0.1"], "ipv4", was_dhcp=True)
+    assert "address=127.0.0.1" in takeover[0]
+    static = netcfg.build_set_dns_argv("Ethernet", ["192.168.1.1"], "ipv4", was_dhcp=False)
+    assert "address=192.168.1.1" in static[0]
+
+
+def _fake_run(fail_family):
+    calls = []
+
+    def run(argv, check=True):
+        calls.append(argv)
+        if argv[2] == fail_family:
+            raise subprocess.CalledProcessError(1, argv)
+        return ""
+    return run, calls
+
+
+def test_set_dns_tolerates_ipv6_failure_but_not_ipv4(monkeypatch):
+    run, calls = _fake_run("ipv6")
+    monkeypatch.setattr(netcfg, "run", run)
+    netcfg.set_dns("Ethernet", ["127.0.0.1"])  # IPv6 tắt trên card: không ném lỗi
+    assert [c[2] for c in calls] == ["ipv4", "ipv6"]
+    run, _ = _fake_run("ipv4")
+    monkeypatch.setattr(netcfg, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        netcfg.set_dns("Ethernet", ["127.0.0.1"])
+
+
+def test_adapter_remembers_dhcp_cards_until_remove_firewall(monkeypatch, tmp_path):
+    run, calls = _fake_run(None)
+    monkeypatch.setattr(netcfg, "run", run)
+    monkeypatch.setattr(ad, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(ad.firewall, "remove_firewall", lambda: None)
+    dns = {"Ethernet": ["192.168.1.1"]}
+    monkeypatch.setattr(netcfg, "get_dns", lambda: dict(dns))
+    monkeypatch.setattr(netcfg, "read_dhcp_sources", lambda ifaces: {"ipv4": ["Ethernet"], "ipv6": []})
+
+    a = ad.RealWinAdapter()
+    a.get_dns()  # lần đầu: ghi lại nguồn DHCP
+    monkeypatch.setattr(netcfg, "read_dhcp_sources", lambda ifaces: pytest.fail("chỉ đọc một lần"))
+    a.set_dns("Ethernet", ["127.0.0.1"])
+    b = ad.RealWinAdapter()  # service khởi động lại: vẫn nhớ từ file
+    b.get_dns()
+    calls.clear()
+    b.set_dns("Ethernet", ["192.168.1.1"])
+    assert calls[0][-1] == "source=dhcp"
+    b.remove_firewall()
+    assert not (tmp_path / ad.DHCP_FILE).exists()

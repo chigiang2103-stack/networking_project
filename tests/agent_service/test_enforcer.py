@@ -1,0 +1,319 @@
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+from fake_adapter import FakeClock
+from ogk_core.screentime import ScreenTime
+from service.adapter import SessionInfo
+from service.commands import CommandHandler
+from service.enforcer import Enforcer, IdleTracker
+from service.policy_manager import PolicyManager
+
+DEFAULT = {"quota": {"weekday_min": 90, "weekend_min": 120, "groups": {}},
+           "schedule": ["0" * 12 + "1" * 30 + "0" * 6] * 7,
+           "apps": {"block": [], "allow": [], "group_of": {}},
+           "domains": {"block": [], "allow": [], "block_categories": [], "safesearch": False,
+                       "block_doh": False}}
+
+
+class SyncExec:
+    """Runs hash jobs inline so tests stay deterministic."""
+    def submit(self, fn):
+        from concurrent.futures import Future
+        f = Future()
+        f.set_result(fn())
+        return f
+
+
+def make(tmp_path, adapter, store, clock, fc, notices, audit, events, policy=None):
+    p = tmp_path / "d.json"
+    body = {**DEFAULT, **(policy or {})}
+    p.write_text(json.dumps(body))
+    pm = PolicyManager(store, clock, str(p), notices, audit.add)
+    st = ScreenTime()
+    cmds = CommandHandler(store, st, events, now=clock.now)
+    idle = IdleTracker(fc.monotonic)
+    enf = Enforcer(adapter, pm, st, cmds, events, notices, store, clock, idle, monotonic=fc.monotonic, executor=SyncExec())
+    return enf, st, cmds, idle
+
+
+def run(enf, fc, n):
+    for _ in range(n):
+        fc.advance(1)
+        enf.tick()
+
+
+@pytest.fixture
+def env(tmp_path, adapter, store, clock, fc, notices, audit, events):
+    def build(policy=None):
+        enf, st, cmds, idle = make(tmp_path, adapter, store, clock, fc, notices, audit, events, policy)
+        return enf, st, cmds, idle
+    return build
+
+
+def types(store):
+    return [e["type"] for e in store.pending_events(1000)]
+
+
+def test_blocked_app_killed_with_event_and_notice(env, adapter, store, fc, notices):
+    enf, *_ = env({"apps": {"block": [{"name": "game.exe"}], "allow": [], "group_of": {}}})
+    adapter.add_proc(10, "Game.exe")
+    run(enf, fc, 1)
+    assert adapter.killed == [10]
+    assert "blocked_app" in types(store)
+    n = [x for x in notices.drain() if x["kind"] != "fallback"]
+    assert n[0]["kind"] == "blocked_app" and not n[0]["can_appeal"] and "game.exe" in n[0]["title"]
+
+
+def test_quota_grace_then_disconnect(env, adapter, store, fc):
+    enf, *_ = env({"quota": {"weekday_min": 3, "weekend_min": 3, "groups": {}}})
+    run(enf, fc, 181)
+    assert enf.status_info["state"] == "grace" and adapter.disconnected == []
+    run(enf, fc, 62)  # 60s grace + the 2-tick notice delay
+    assert adapter.disconnected and "locked" in types(store)
+    assert types(store).count("locked") == 1
+
+
+def test_relocked_session_disconnected_again(env, adapter, fc):
+    enf, *_ = env({"quota": {"weekday_min": 1, "weekend_min": 1, "groups": {}}})
+    run(enf, fc, 130)
+    assert len(adapter.disconnected) == 1 and adapter.session_list[0].locked
+    run(enf, fc, 5)
+    assert len(adapter.disconnected) == 1  # still locked: nothing to do
+    adapter.session_list = [SessionInfo(1, "kid", False, False)]  # child logs back in
+    run(enf, fc, 1)
+    assert len(adapter.disconnected) == 2  # re-disconnected on the very next tick
+
+
+def test_outside_schedule_disconnects_within_5_ticks(env, adapter, fc):
+    enf, *_ = env({"schedule": ["0" * 48] * 7})
+    run(enf, fc, 5)
+    assert adapter.disconnected
+
+
+def test_admin_session_never_touched(env, adapter, fc):
+    enf, *_ = env({"schedule": ["0" * 48] * 7, "apps": {"block": [{"name": "game.exe"}], "allow": [],
+                                                       "group_of": {}}})
+    adapter.session_list = [SessionInfo(2, "parent", True, False)]
+    adapter.add_proc(10, "game.exe", sid=2)
+    run(enf, fc, 10)
+    assert adapter.disconnected == [] and adapter.killed == []
+
+
+def test_silent_tray_still_counts(env, fc):
+    enf, st, _, idle = env()
+    idle.report(1000)  # was idle...
+    fc.advance(30)     # ...but tray went silent
+    run(enf, fc, 20)
+    assert st.used_today_sec >= 19
+
+
+def test_idle_cannot_grow_faster_than_time(fc):
+    idle = IdleTracker(fc.monotonic)
+    idle.report(2)
+    fc.advance(5)
+    idle.report(1e9)  # forged: 5 seconds ago the user was active
+    assert idle.get() == pytest.approx(7)
+
+
+def test_fresh_idle_report_stops_counting(env, fc):
+    enf, st, _, idle = env()
+    for _ in range(10):
+        idle.report(400)
+        run(enf, fc, 1)
+    assert st.used_today_sec == 0
+
+
+def test_lock_now_and_unlock(env, adapter, fc):
+    enf, _, cmds, _ = env()
+    run(enf, fc, 1)
+    assert adapter.disconnected == []
+    assert cmds.handle({"cmd_id": 1, "type": "lock_now"})
+    run(enf, fc, 3)
+    assert adapter.disconnected
+    cmds.handle({"cmd_id": 2, "type": "unlock"})
+    adapter.disconnected.clear()
+    run(enf, fc, 3)
+    assert adapter.disconnected == []
+
+
+def test_add_minutes_extends_and_logs(env, adapter, store, fc):
+    enf, st, cmds, _ = env({"quota": {"weekday_min": 1, "weekend_min": 1, "groups": {}}})
+    run(enf, fc, 59)
+    cmds.handle({"cmd_id": 3, "type": "add_minutes", "minutes": 10})
+    run(enf, fc, 120)
+    assert adapter.disconnected == [] and enf.status_info["state"] == "ok"
+    assert "override_granted" in types(store)
+    assert not cmds.handle({"cmd_id": 3, "type": "add_minutes", "minutes": 10})
+
+
+def test_paused_does_nothing(env, adapter, fc):
+    enf, *_ = env({"schedule": ["0" * 48] * 7, "apps": {"block": [{"name": "game.exe"}], "allow": [],
+                                                       "group_of": {}}})
+    enf.paused = lambda: True
+    adapter.add_proc(10, "game.exe")
+    run(enf, fc, 10)
+    assert adapter.killed == [] and adapter.disconnected == [] and enf.status_info["state"] == "paused"
+
+
+def test_group_budget_exhausted_kills_group(env, adapter, store, fc, notices):
+    enf, *_ = env({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {"game": 1}},
+                   "apps": {"block": [], "allow": [{"name": "g.exe"}], "group_of": {}}})
+    # group via sha: use a real file so the hash is computed
+    import hashlib
+    exe = store._adapter.data_dir() + "/g.exe"
+    open(exe, "wb").write(b"abc")
+    sha = hashlib.sha256(b"abc").hexdigest()
+    enf.policy._default["apps"] = {"block": [], "allow": [], "group_of": {sha: "game"}}
+    adapter.add_proc(20, "g.exe", exe=exe)
+    run(enf, fc, 70)
+    assert 20 in adapter.killed and "app_start" in types(store)
+    assert any(n["kind"] == "blocked_app" for n in notices.drain())
+
+
+def test_app_start_stop_only_for_relevant(env, adapter, store, fc):
+    enf, *_ = env({"apps": {"block": [], "allow": [{"name": "calc.exe"}], "group_of": {}}})
+    adapter.add_proc(1, "svchost.exe")
+    adapter.add_proc(2, "calc.exe")
+    run(enf, fc, 2)
+    adapter.procs[1] = []
+    run(enf, fc, 1)
+    evs = store.pending_events(100)
+    assert [(e["type"], e["subject"]) for e in evs] == [("app_start", "calc.exe"), ("app_stop", "calc.exe")]
+    assert evs[1]["duration_sec"] >= 1
+
+
+def test_notice_precedes_disconnect_by_two_ticks(env, adapter, fc, notices):
+    enf, _, cmds, _ = env()
+    run(enf, fc, 1)
+    notices.drain()
+    cmds.handle({"cmd_id": 1, "type": "lock_now"})
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain()] == ["locked"] and adapter.disconnected == []
+    run(enf, fc, 1)
+    assert adapter.disconnected == []
+    run(enf, fc, 1)
+    assert adapter.disconnected
+
+
+def test_rule_arriving_later_kills_running_app_and_kill_is_retried(env, adapter, store, fc):
+    enf, *_ = env()
+    adapter.add_proc(10, "game.exe")
+    run(enf, fc, 2)
+    assert adapter.killed == []
+    enf.policy._default = {**enf.policy._default,
+                           "apps": {"block": [{"name": "game.exe"}], "allow": [], "group_of": {}}}
+    enf.policy._body = {**enf.policy._default, "version": 5, "issued_at": "2026-11-11T03:00:00Z",
+                        "author": "x"}
+    run(enf, fc, 1)
+    assert adapter.killed == [10]
+    # kill that does not take effect: process stays -> tried again
+    adapter.add_proc(11, "game.exe")
+    adapter.kill_tree = lambda pid: adapter.killed.append(pid)  # fails to remove it
+    run(enf, fc, 3)
+    assert adapter.killed.count(11) >= 2
+    assert types(store).count("blocked_app") == 2
+
+
+def test_no_hashing_without_sha_rules(env, adapter, fc, monkeypatch):
+    import ogk_core.app_rules as ar
+    calls = []
+    monkeypatch.setattr(ar, "sha256_file", lambda p: calls.append(p) or "x")
+    enf, *_ = env()
+    open(adapter.data_dir() + "/a.exe", "wb").write(b"1")
+    adapter.add_proc(1, "a.exe", exe=adapter.data_dir() + "/a.exe")
+    run(enf, fc, 3)
+    assert calls == []
+
+
+def test_app_stop_duration_clamped(env, adapter, store, fc):
+    enf, *_ = env({"apps": {"block": [], "allow": [{"name": "calc.exe"}], "group_of": {}}})
+    adapter.add_proc(2, "calc.exe")
+    run(enf, fc, 1)
+    fc.mono += 200000
+    adapter.procs[1] = []
+    enf.tick()
+    stop = [e for e in store.pending_events() if e["type"] == "app_stop"][0]
+    assert stop["duration_sec"] == 86400
+
+
+def test_schedule_warning_repeats_after_other_lock(env, adapter, fc, notices):
+    enf, st, cmds, _ = env({"schedule": ["0" * 48] * 7})
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+    enf.policy._default["schedule"] = ["1" * 48] * 7  # now allowed again
+    run(enf, fc, 1)
+    enf.policy._default["schedule"] = ["0" * 48] * 7
+    run(enf, fc, 1)
+    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+
+
+def test_sha_rule_arriving_later_catches_renamed_running_exe(env, adapter, store, fc, notices):
+    import hashlib
+    exe = adapter.data_dir() + "/game.exe"
+    open(exe, "wb").write(b"forbidden-bytes")
+    sha = hashlib.sha256(b"forbidden-bytes").hexdigest()
+    enf, *_ = env()  # no sha256 rules yet
+    adapter.add_proc(30, "notepad.exe", exe=exe)
+    run(enf, fc, 2)
+    assert adapter.killed == []
+    enf.policy._body = {**enf.policy._default, "version": 6, "issued_at": "2026-11-11T03:00:00Z",
+                        "author": "x", "apps": {"block": [{"name": "other.exe", "sha256": sha}],
+                                                "allow": [], "group_of": {}}}
+    run(enf, fc, 3)
+    assert 30 in adapter.killed and "blocked_app" in types(store)
+    assert any(n["kind"] == "blocked_app" for n in notices.drain())
+
+
+def test_take_break_locks_then_reopens_by_itself(tmp_path, adapter, store, clock, fc, notices, audit, events):
+    enf, _, cmds, _ = make(tmp_path, adapter, store, clock, fc, notices, audit, events)
+    run(enf, fc, 1)
+    assert cmds.handle({"cmd_id": 7, "type": "take_break", "minutes": 1})
+    run(enf, fc, 3)
+    assert adapter.disconnected and any("nghỉ" in n["message"] for n in notices.drain())
+    assert CommandHandler(store, enf.st, events, now=clock.now).break_until == cmds.break_until  # survives restart
+    adapter.disconnected.clear()
+    run(enf, fc, 61)
+    assert enf.status_info["state"] != "locked"
+    adapter.disconnected.clear()
+    run(enf, fc, 3)
+    assert adapter.disconnected == []
+
+
+def test_lift_limit_tells_the_child_once(env, fc, notices):
+    enf, st, cmds, _ = env({"quota": {"weekday_min": 1, "weekend_min": 1, "groups": {}}})
+    cmds.handle({"cmd_id": 8, "type": "lift_limit"})
+    run(enf, fc, 120)
+    titles = [n["title"] for n in notices.drain()]
+    assert titles.count("Hôm nay không giới hạn giờ") == 1 and enf.status_info["remaining_sec"] is None
+    assert enf.status_info["state"] == "ok"
+
+
+def test_limited_web_group_counts_and_blocks(env, fc):
+    enf, st, _, _ = env({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {"social": 1}}})
+    enf.web_groups = lambda: {"social"}
+    run(enf, fc, 61)
+    assert enf.blocked_groups == {"social"}
+
+
+def test_group_window_closes_grouped_app_and_its_web_group(env, adapter, fc, notices):
+    # fake clock is 10:00 on a Wednesday in Vietnam: the game window (weekend evenings) is closed
+    enf, *_ = env({"quota": {"weekday_min": 90, "weekend_min": 90, "groups": {},
+                             "windows": {"game": {"days": "0000011", "start": "19:00", "end": "20:00"}}},
+                   "apps": {"block": [], "allow": [], "group_of": {"puzzle.exe": "game"}}})
+    adapter.add_proc(30, "puzzle.exe")
+    run(enf, fc, 2)
+    assert 30 in adapter.killed and "game" in enf.blocked_groups
+    assert any("ngoài giờ" in n["title"] and "19:00" in n["message"] for n in notices.drain())
+
+
+def test_blocked_game_renamed_to_explorer_is_killed(env, adapter, fc, tmp_path):
+    import hashlib
+    game = tmp_path / "explorer.exe"
+    game.write_bytes(b"game")
+    sha = hashlib.sha256(b"game").hexdigest()
+    enf, *_ = env({"apps": {"block": [{"name": "game.exe", "sha256": sha}], "allow": [], "group_of": {}}})
+    adapter.add_proc(10, "explorer.exe", exe=str(game))
+    run(enf, fc, 2)
+    assert 10 in adapter.killed

@@ -16,3 +16,7 @@ certs/
 
 # tài liệu đề bài, không đưa lên repo
 content/
+.superpowers/
+
+# video bài giảng (hàng trăm MB)
+*.mp4

@@ -1,0 +1,13 @@
+# OGK_LAN_IP default is a harmless loopback so an unset variable still yields a valid address.
+{$OGK_HOST:ogk.lab}, {$OGK_LAN_IP:127.0.0.1} {
+	tls {$OGK_CERTS}/server.pem {$OGK_CERTS}/server.key {
+		protocols tls1.2 tls1.3
+	}
+	@api path /api/* /ws/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

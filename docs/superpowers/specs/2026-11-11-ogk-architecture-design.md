@@ -135,13 +135,13 @@ parent 1 ──< child 1 ──< device
 |---|---|---|
 | `parent` | id, email UNIQUE, pw_hash, failed_count, locked_until, role (`parent`/`admin`), created_at | argon2id |
 | `session` | id_hash PK, parent_id, csrf_token, ip, expires_at | 12 giờ; logout xóa dòng |
-| `child` | id, parent_id, nickname_enc, birth_year, created_at | Chỉ năm sinh; nickname AES-GCM |
+| `child` | id, parent_id, nickname_enc, birth_year, created_at, consent_at | Chỉ năm sinh; nickname AES-GCM; `consent_at` = lần đầu trẻ bấm "Em đã hiểu và đồng ý" (NĐ 13/2023, migration 0002) |
 | `daily_usage` | (device_id, day) PK, child_id, used_sec | Cập nhật từ heartbeat; nguồn cho biểu đồ thời lượng ngày/tuần |
 | `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, revoked_at, last_seen, applied_version, clock_skew_sec | |
 | `enroll_code` | code_hash, child_id, created_by, expires_at (+10'), used_at, guardian_confirmed | Điểm ghi nhận đồng ý (NĐ 13/2023) |
 | `policy` | id, child_id, version, body_json, signature, created_by, created_at | UNIQUE(child_id, version) |
 | `event` | id, idem_key UNIQUE, ts, device_id, child_id, type, subject, duration_sec, policy_id | Đúng lược đồ đề bài + idem_key |
-| `command` | id, device_id, type, minutes, created_at, delivered_at, acked_at | type ∈ {lock_now, unlock, add_minutes, wipe_local} |
+| `command` | id, device_id, type, minutes, created_at, delivered_at, acked_at | type ∈ {lock_now, unlock, add_minutes, take_break (khóa N phút rồi tự mở), lift_limit (bỏ hạn mức thời gian của riêng hôm nay, khung giờ giữ nguyên), wipe_local} |
 | `kid_request` | id, child_id, device_id, type, subject, minutes, status, reply_enc, created_at, resolved_at | type ∈ {more_time, wrong_block}; status ∈ {pending, approved, denied} |
 | `audit_log` | id, ts, actor, ip, action, child_id, target, old_json, new_json | actor = `parent:<id>` / `device:<id>` / `system` |
 | `category` | domain PK, category | nạp từ CSV |
@@ -180,7 +180,7 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 
 ### 2.4 Lưu trữ và xóa
 
-- Job hằng ngày xóa `event`, `kid_request`, `command`, `audit_log`, `daily_usage` có thời điểm > 90 ngày.
+- Job hằng ngày xóa `event`, `kid_request`, `command`, `audit_log`, `daily_usage` có thời điểm > 90 ngày, và xóa `session` đã hết hạn.
 - "Xóa toàn bộ dữ liệu của con tôi": server xóa `event` + `kid_request` + `daily_usage` của trẻ, tạo `command wipe_local` cho mọi thiết bị của trẻ (giao qua WS, hoặc heartbeat nếu offline); agent xóa `usage` + `event_queue`; ghi đúng một dòng audit.
 
 ---
@@ -216,7 +216,7 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 
 1. Server ghi `command` rồi đẩy `{cmd_id, type, minutes}` qua WS.
 2. Agent thực thi → gửi `{ack: cmd_id}` → server đặt `acked_at`.
-3. WS đứt → lệnh giao kèm heartbeat; agent bỏ qua `cmd_id` đã có trong `processed_cmds`.
+3. WS đứt → lệnh giao kèm heartbeat; agent bỏ qua `cmd_id` đã có trong `processed_cmds`. Lệnh hết hạn thì không giao nữa: `add_minutes`/`lift_limit` chỉ trong ngày gửi (giờ Việt Nam), `take_break` chỉ trong số phút nghỉ; `lock_now`/`unlock`/`wipe_local` chờ tới khi máy online.
 4. Sửa chính sách → server đẩy `{type: "policy_changed"}` → agent `GET /policy` ngay (heartbeat 60s là dự phòng).
 5. Ping 20s; reconnect backoff 1–30s có jitter.
 
@@ -244,9 +244,9 @@ trusted_now = server_time_at_sync + (monotonic() − monotonic_at_sync)
 
 **Chống IDOR:** mọi hàm service nhận `owner_id` và lọc trong `WHERE`; không sở hữu → **404**.
 
-### 3.6 Màn hình cho trẻ (vai trò `child-view`, chỉ đọc)
+### 3.6 Màn hình cho trẻ (vai trò `child-view`: đọc, và chỉ ghi hành động của chính trẻ)
 
-Tray gọi local API `GET /kid-link` → service gọi `POST /api/device/kid-link` → server trả URL chứa **token một lần** (JWT `typ=kid_link`, `sub=child_id`, hạn 5 phút) → pywebview mở URL → trang gọi `POST /api/kid/session {token}` → cookie `ogk_kid` (JWT `typ=kid_session`, hạn 12 giờ, HttpOnly; Secure; SameSite=Lax) → `GET /api/kid/today | week | audit`. Không lưu token dài hạn nào; vai trò child-view chỉ đọc nên không cần CSRF. Cùng nguồn dữ liệu với báo cáo phụ huynh (NT5).
+Tray gọi local API `GET /kid-link` → service gọi `POST /api/device/kid-link` → server trả URL chứa **token một lần** (JWT `typ=kid_link`, `sub=child_id`, hạn 5 phút) → pywebview mở URL → trang gọi `POST /api/kid/session {token}` → cookie `ogk_kid` (JWT `typ=kid_session`, hạn 12 giờ, HttpOnly; Secure; SameSite=Lax) → `GET /api/kid/today | week | audit`. Không lưu token dài hạn nào; Cùng nguồn dữ liệu với báo cáo phụ huynh (NT5). Trẻ ghi được đúng hai việc của mình: `POST /api/kid/consent` (ghi `child.consent_at` một lần + audit `child.consent`) và `POST /api/kid/requests` (xin thêm giờ kèm lý do / báo chặn nhầm; gắn vào máy dùng gần nhất của trẻ, 409 nếu chưa có máy). Hai route ghi này cần cookie `ogk_kid` (SameSite=Lax) và header `Origin` trùng `OGK_ORIGIN`. Đọc thêm: `GET /api/kid/me` (tên, `consent_at`, đã dùng, hạn mức hôm nay, lịch hôm nay), `GET /api/kid/requests`.
 
 ### 3.7 Local API (service lắng nghe `127.0.0.1:47600`)
 
@@ -271,15 +271,17 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 
 **Khởi động:** ghi lại DNS gốc từng card (làm upstream) → đặt DNS card = `127.0.0.1` / `::1` → tạo luật firewall `OGK-*` → flush cache. **Dừng hẳn / gỡ:** khôi phục DNS gốc, xóa luật `OGK-*`.
 
+**Khung giờ nhóm** (`quota.windows[nhóm] = {days, start, end}`, thứ Hai đầu tiên, giờ Việt Nam): ngoài khung giờ, ứng dụng thuộc nhóm bị đóng và tên miền nhóm đó ở mức "Hạn chế" bị chặn, như khi hết ngân sách nhóm. Heartbeat gửi thêm `groups_sec` (giây theo nhóm hôm nay), server lưu ở `daily_usage.groups_json` (migration 0003) để hiện trạng thái nhóm và tỉ lệ theo nhóm trong báo cáo.
+
 **Thứ tự quyết định** (chuẩn hóa: chữ thường, bỏ dấu chấm cuối; khớp miền con bằng duyệt hậu tố):
 
 1. Miễn chặn NT6 → chuyển tiếp.
 2. `use-application-dns.net` → NXDOMAIN.
 3. Điểm cuối DoH/DoT (khi `block_doh`) → NXDOMAIN.
-4. SafeSearch (khi `safesearch`): `google.*` → CNAME `forcesafesearch.google.com`; `www.bing.com` → `strict.bing.com`; `youtube.com`/`www.youtube.com`/`m.youtube.com` → `restrict.youtube.com`; `duckduckgo.com` → `safe.duckduckgo.com`. Proxy phân giải đích và trả CNAME + A.
-5. `allow` của phụ huynh → chuyển tiếp.
-6. `block` hoặc nhóm thuộc `block_categories` → `0.0.0.0` / `::`, TTL 60; event `blocked_domain`; notice cho tray (≤ 1 lần/60s/miền).
-7. Còn lại → chuyển tiếp; cache RAM theo TTL; timeout upstream 2s.
+4. `allow` của phụ huynh → bỏ qua bước 5 (vẫn qua SafeSearch).
+5. `block`, nhóm thuộc `block_categories`, hoặc nhóm thuộc `limit_categories` ("Hạn chế") đã dùng hết ngân sách `quota.groups` hôm nay → `0.0.0.0` / `::`, TTL 60; event `blocked_domain`; notice cho tray (≤ 1 lần/60s/miền). Chặn đứng trước SafeSearch để chặn nhóm Giải trí cũng chặn được youtube.com.
+6. SafeSearch (khi `safesearch`): `google.*` (mọi tên miền quốc gia) → CNAME `forcesafesearch.google.com`; `www.bing.com`/`cn.bing.com` → `strict.bing.com`; `youtube.com`/`www.youtube.com`/`m.youtube.com` → `restrict.youtube.com`; `duckduckgo.com` → `safe.duckduckgo.com`. Proxy phân giải đích và trả CNAME + A.
+7. Còn lại → chuyển tiếp; cache RAM theo TTL; timeout upstream 2s. Tên thuộc nhóm "Hạn chế" được trả TTL ≤ 60s và đánh dấu nhóm đó "đang dùng" trong 5 phút; enforcer cộng thời gian đó vào ngân sách nhóm như với ứng dụng. Ước lượng theo truy vấn DNS: một trang giữ một kết nối lâu sẽ bị tính thiếu.
 
 **NT4 với HTTPS:** không thể hiện trang chặn mà không lỗi chứng chỉ → tray hiện cửa sổ giải thích ngay: tên miền, nhóm, ai đặt luật, ngày đặt, nút "Em nghĩ trang này bị chặn nhầm".
 
@@ -292,7 +294,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 - Quét mỗi 1s (psutil), chỉ tiến trình thuộc phiên người dùng không phải admin.
 - PID mới → SHA-256 exe, cache theo (path, size, mtime).
 - Khớp **hash trước**, tên sau; hash cũng xác định nhóm cho ngân sách.
-- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua).
+- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua). *Triển khai thực tế:* service ở session 0 không thấy cửa sổ, nên chỉ ghi cho ứng dụng có trong luật chặn/cho phép hoặc được xếp nhóm; khóa của `group_of` là SHA-256 hoặc tên tệp chữ thường; khiếu nại "chặn nhầm" chỉ áp dụng cho tên miền.
 - `# shortcut: polling 1s nên app có thể chạy ≤1s trước khi bị kill; nâng cấp lên WMI Win32_ProcessStartTrace nếu cần nhanh hơn.`
 
 ### 4.3 Đếm giờ và khóa máy
@@ -307,7 +309,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 
 ### 4.4 Chính sách hết hạn (D5)
 
-`trusted_now − issued_at > 7 ngày` mà chưa nhận bản mới → dùng `default_policy.json` (lọc DNS nhóm `inappropriate` + `vpn_proxy`, quota 90/120 phút, lịch 06:00–21:00), thông báo cho trẻ qua tray, audit `policy_fallback`. Có mạng lại → nhận bản mới bình thường.
+`trusted_now − max(issued_at, lần cuối heartbeat xác nhận bản đang giữ là mới nhất) > 7 ngày` mà chưa nhận bản mới → dùng `default_policy.json` (lọc DNS nhóm `inappropriate` + `vpn_proxy`, quota 90/120 phút, lịch 06:00–21:00), thông báo cho trẻ qua tray, audit `policy_fallback`. Có mạng lại → nhận bản mới bình thường.
 
 ### 4.5 Chống vượt rào (M3)
 

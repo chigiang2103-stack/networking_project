@@ -1,0 +1,185 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "lenis/dist/lenis.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: var(--font-sans);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --color-brand-soft: var(--brand-soft);
+    --color-sun: var(--sun);
+    --color-sun-soft: var(--sun-soft);
+    --font-kid: var(--font-kid);
+    --color-kid-bg: var(--kid-bg);
+    --color-kid-card: var(--kid-card);
+    --color-kid-ink: var(--kid-ink);
+    --color-kid-muted: var(--kid-muted);
+    --color-kid-line: var(--kid-line);
+    --color-kid-leaf: var(--kid-leaf);
+    --color-kid-sun: var(--kid-sun);
+    --color-kid-grape: var(--kid-grape);
+    --color-kid-grape-ink: var(--kid-grape-ink);
+    --color-kid-coral: var(--kid-coral);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* OGK palette: cool paper, navy ink, one leaf-green signal (= "được dùng máy"), amber for things waiting. */
+:root {
+    --background: #f6f9f8;
+    --foreground: #10263b;
+    --card: #ffffff;
+    --card-foreground: #10263b;
+    --popover: #ffffff;
+    --popover-foreground: #10263b;
+    --primary: #10263b;
+    --primary-foreground: #f6f9f8;
+    --secondary: #e9f1ee;
+    --secondary-foreground: #10263b;
+    --muted: #edf3f1;
+    --muted-foreground: #526676;
+    --accent: #e3f4ee;
+    --accent-foreground: #0b5c47;
+    --destructive: #c8372f;
+    --border: #dce6e2;
+    --input: #cfdcd7;
+    --ring: #0e9f7a;
+    --brand: #0b8a6a;
+    --brand-foreground: #ffffff;
+    --brand-soft: #dff3ec;
+    --sun: #f2b233;
+    --sun-soft: #fdf1d3;
+    /* kid screens: daylight sky, leaf green = time you have, sun = waiting, grape = things you can press */
+    --kid-bg: #eaf5ff;
+    --kid-card: #ffffff;
+    --kid-ink: #10263b;
+    --kid-muted: #4a6075;
+    --kid-line: #cfe3f5;
+    --kid-leaf: #14a06e;
+    --kid-sun: #ffc83d;
+    --kid-grape: #5b3fe0;
+    --kid-grape-ink: #ffffff;
+    --kid-coral: #e5484d;
+    --chart-1: #0e9f7a;
+    --chart-2: #0e9f7a;
+    --chart-3: #10263b;
+    --chart-4: #f2b233;
+    --chart-5: #526676;
+    --radius: 0.75rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #10263b;
+    --sidebar-primary: #10263b;
+    --sidebar-primary-foreground: #f6f9f8;
+    --sidebar-accent: #edf3f1;
+    --sidebar-accent-foreground: #10263b;
+    --sidebar-border: #dce6e2;
+    --sidebar-ring: #0e9f7a;
+}
+
+.dark {
+    --background: #0b1823;
+    --foreground: #e6efec;
+    --card: #11222f;
+    --card-foreground: #e6efec;
+    --popover: #11222f;
+    --popover-foreground: #e6efec;
+    --primary: #36c79c;
+    --primary-foreground: #06231b;
+    --secondary: #182e3d;
+    --secondary-foreground: #e6efec;
+    --muted: #162a38;
+    --muted-foreground: #9bb0bd;
+    --accent: #143a35;
+    --accent-foreground: #a8ecd6;
+    --destructive: #f0736a;
+    --border: #21384a;
+    --input: #2a4558;
+    --ring: #36c79c;
+    --brand: #36c79c;
+    --brand-foreground: #06231b;
+    --brand-soft: #123a33;
+    --sun: #f2b233;
+    --sun-soft: #3a3018;
+    --kid-bg: #0e1d2b;
+    --kid-card: #16293b;
+    --kid-ink: #eaf4ff;
+    --kid-muted: #a9bccd;
+    --kid-line: #24405a;
+    --kid-leaf: #3dd598;
+    --kid-sun: #ffd25e;
+    --kid-grape: #9b86ff;
+    --kid-grape-ink: #0e1d2b;
+    --kid-coral: #ff6b6e;
+    --chart-1: #36c79c;
+    --chart-2: #36c79c;
+    --chart-3: #e6efec;
+    --chart-4: #f2b233;
+    --chart-5: #9bb0bd;
+    --sidebar: #11222f;
+    --sidebar-foreground: #e6efec;
+    --sidebar-primary: #36c79c;
+    --sidebar-primary-foreground: #06231b;
+    --sidebar-accent: #162a38;
+    --sidebar-accent-foreground: #e6efec;
+    --sidebar-border: #21384a;
+    --sidebar-ring: #36c79c;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+  h1, h2 {
+    letter-spacing: -0.02em;
+    }
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--foreground);
+    }
+}

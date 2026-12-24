@@ -1,63 +1,104 @@
-# OGK — Khai báo sử dụng công cụ AI
+# OGK: Khai báo sử dụng công cụ AI
 
-Tài liệu này khai báo trung thực việc dùng AI theo yêu cầu của đề bài. Nhóm chịu trách nhiệm về toàn bộ nội dung nộp, kể cả phần do AI sinh ra.
+Tài liệu này khai báo việc dùng AI theo yêu cầu của đề bài. Nhóm chịu trách nhiệm về toàn bộ nội dung nộp, kể cả phần do AI sinh ra.
+
+Chỗ nào ghi `[NHÓM ĐIỀN]` là việc chỉ nhóm mới trả lời được. AI không điền thay.
 
 ## 1. Công cụ
 
-- **Claude Code** (Anthropic), dùng trong phiên làm việc ngày **11/11/2026**.
-- Mô hình đã dùng trong phiên (do phiên điều phối ghi lại, không phải suy đoán):
-  - **Claude Opus 5.5**: phân tích đề bài, hỏi đáp chốt kiến trúc, viết spec và kế hoạch server; về sau viết lớp Windows của agent (`ogk_win`, `win_service.py`, tray, script cài đặt), một lượt sửa `Netguard.restore()`, và lượt review toàn bộ cuối cùng.
-  - **Claude Fable 5.2**: phiên điều phối (chia việc cho các subagent, viết bản giao việc, đọc kết quả review, ra quyết định khi có xung đột).
-  - **Claude Sonnet 5.5**: sinh mã server, lõi agent, logic service của agent, dashboard, test tích hợp, script đo, bản nháp tài liệu; và các lượt review từng phần.
-  - **Claude Haiku 5.5**: các lượt kiểm tra lại (re-review) phạm vi hẹp sau khi sửa lỗi.
-- **Lưu ý về lịch sử commit:** khoảng 25 commit đầu của các subagent ghi dòng `Co-Authored-By: Claude Fable 5.2` theo một quy tắc chung đặt sai lúc đầu, dù mã do Sonnet 5.5 hoặc Opus 5.5 sinh ra. Các commit sau ghi đúng mô hình. Bảng trên là nguồn chính xác; không dùng dòng `Co-Authored-By` của các commit đầu để suy ra mô hình.
+- **Claude Code** (Anthropic): dùng trong 9 ngày làm việc, từ 11/11/2026 đến 25/12/2026.
+- **Dreamina**: tạo một ảnh gia đình (tên tệp ghi ngày 18/11/2026) để làm nền cho dashboard từ ngày 20/11. Ảnh đã bị gỡ ngày 24/12, không còn trong sản phẩm.
 
-## 2. AI đã được dùng cho việc gì
+Mô hình đã dùng, lấy từ nhật ký phiên làm việc trên máy của nhóm:
+
+| Ngày | Phiên chính | Tác nhân phụ |
+|---|---|---|
+| 11/11 | Claude Fable 5.2, Claude Opus 5.5 | Claude Sonnet 5.5, Claude Opus 5.5, Claude Haiku 5.5 |
+| 12/11 | Claude Fable 5.2 | Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5 |
+| 14/11 | Claude Fable 5.2 | |
+| 20/11 | Claude Opus 5.5, Claude Sonnet 5.5 | |
+| 21/11 | Claude Opus 5.5 | |
+| 30/11 | Claude Opus 5.5, Claude Sonnet 5.5, Claude Sonnet 5 (2 lượt) | |
+| 13/12 | Claude Opus 5.5, Claude Sonnet 5.5 | |
+| 24/12 và 25/12 | Claude Opus 5.6 | |
+
+Việc của từng mô hình trong hai ngày đầu:
+
+- **Claude Opus 5.5:** phân tích đề bài, hỏi đáp chốt kiến trúc, viết đặc tả và kế hoạch; viết lớp Windows của agent (`ogk_win`, `win_service.py`, tray, script cài đặt); rà soát toàn bộ lần cuối.
+- **Claude Fable 5.2:** chia việc cho các tác nhân phụ, đọc kết quả rà soát, quyết định khi có xung đột.
+- **Claude Sonnet 5.5:** sinh mã máy chủ, lõi agent, logic service, dashboard, kiểm thử tích hợp, script đo, bản nháp tài liệu.
+- **Claude Haiku 5.5:** kiểm tra lại phạm vi hẹp sau khi sửa lỗi.
+
+**Lưu ý về lịch sử commit:** khoảng 25 commit đầu ghi `Co-Authored-By: Claude Fable 5.2` do một quy tắc đặt sai lúc đầu, dù mã do Sonnet 5.5 hoặc Opus 5.5 sinh ra. Hãy dùng bảng trên, không dùng dòng `Co-Authored-By` của các commit đó để suy ra mô hình.
+
+## 2. Nhật ký theo ngày
+
+| Ngày | Nhóm yêu cầu hoặc quyết định | AI đã làm | Commit |
+|---|---|---|---|
+| 11/11 | Đưa đề bài; chọn 10 quyết định D1–D10 qua hỏi đáp từng câu | Phân tích đề bài, viết đặc tả và kế hoạch; sinh mã máy chủ, agent, dashboard, kiểm thử và bản nháp tài liệu | `f9dbd0f` … `873dc42` |
+| 12/11 | Yêu cầu hoàn thiện dashboard để xem được trên trình duyệt; xóa tệp không dùng | Sửa lỗi lớp Windows tìm được khi rà soát; thêm dữ liệu mẫu để xem giao diện; xóa tệp thừa; ghi lại mô hình đã dùng | `7b1985f`, `43d0ce8`, `83e5013`, `4d39e40`, `6cd9818`, `8791c46`, `e290f0e` |
+| 14/11 | Chê phần giao diện xấu, yêu cầu gọn hơn và có hiệu ứng cuộn | Chỉnh giao diện, thêm cuộn mượt | `703a8fc` |
+| 20/11 | Đưa hai video mẫu của giảng viên, chọn các mục cần nâng cấp; đưa tệp mô tả giao diện `ui.md` và ảnh tạo bằng Dreamina | So sánh với video mẫu; thêm bước trẻ đồng ý, yêu cầu của trẻ, lệnh nghỉ và bỏ giới hạn, lọc web ba mức; làm lại dashboard; nâng Next.js để vá lỗi bảo mật | `c74dadc`, `808bb6d`, `6347691` |
+| 21/11 | Báo lỗi khi chạy dashboard, yêu cầu sửa | Sửa lỗi phím tắt đổi giao diện | `4051a34` |
+| 30/11 | Yêu cầu rà soát toàn dự án bằng Spec Kit, chọn sửa cả 12 mục; hỏi cách nối máy Windows thật; đưa dự án StudyOnTV để tham khảo | Đối chiếu mã với đặc tả, sửa 12 vấn đề; viết hướng dẫn kết nối thiết bị, ghi chú tham khảo, kế hoạch thử vượt rào tray | `f7c8c83`, `89ad19c`, `39383e5`, `e19e80d` |
+| 13/12 | Yêu cầu làm lại giao diện theo tinh thần trang jellykit.site; chê thanh giờ và câu chữ giống AI viết | Thiết kế lại dashboard và dải 24 giờ, sửa câu chữ, xóa tệp thừa | gộp vào các commit ngày 24/12 |
+| 24/12 | Yêu cầu đối chiếu với đề bài và thông báo nộp bài; chê giao diện giống AI làm; yêu cầu sửa lỗi và lập danh sách việc | Sửa 6 lỗi rồi 5 lỗi tiếp theo; làm lại giao diện; tra cứu văn bản pháp luật trên web; lập danh sách việc bằng Excel | `bc9ed5b`, `6c21f85`, `1c6dd73`, `9db1769`, `5aee4d4`, `6868e50` |
+| 25/12 | Đồng ý cho soạn nháp báo cáo | Soạn nháp `BaoCao.docx`, vẽ 6 sơ đồ, chụp màn hình với dữ liệu mẫu, cập nhật tệp này; sửa thứ tự lọc DNS ở `BaoCaoKyThuatMang.md` mục M1.1 cho khớp mã | commit chứa dòng này |
+
+Các bộ hướng dẫn (skill) đã bật trong Claude Code: superpowers (lên ý tưởng, viết kế hoạch, viết kiểm thử trước), frontend-design, Spec Kit, unslop, ponytail, xlsx, docx.
+
+> [NHÓM ĐIỀN: nếu nhóm có dùng công cụ AI khác, ví dụ ChatGPT, Gemini hay Copilot, thêm một dòng cho mỗi công cụ và ngày dùng. Bảng trên chỉ có những gì nhật ký của Claude Code ghi lại.]
+
+## 3. Mức độ dùng AI theo từng phần
 
 | Phần | Mức độ dùng AI |
 |---|---|
-| Phân tích đề bài và đề xuất kiến trúc (spec) | AI phân tích và đề xuất phương án; **các quyết định D1–D10 do thành viên nhóm lựa chọn** qua hỏi đáp từng câu |
-| Lập kế hoạch triển khai (plan) | AI sinh |
-| Mã nguồn server (FastAPI) | AI sinh |
-| Lõi agent `ogk_core` | AI sinh |
-| Lớp Windows của agent (`ogk_win`, `service`, `tray`) | AI sinh |
-| Dashboard (Next.js) | AI sinh |
-| Bản nháp các tài liệu: `PRIVACY.md`, `PRIVACY_KID.md`, `THREATMODEL.md`, `AI_USAGE.md`, bản nguồn `BaoCaoKyThuatMang.md`, `BaoCao-dan-y.md` | AI sinh bản nháp; số đo, kết quả thử nghiệm, ảnh chụp **không** do AI cung cấp và để trống cho nhóm |
+| Kiến trúc và đặc tả | AI phân tích và đề xuất; **nhóm chọn D1–D10** |
+| Kế hoạch triển khai | AI sinh |
+| Máy chủ (FastAPI) | AI sinh |
+| Lõi agent, service, lớp Windows, tray | AI sinh |
+| Dashboard (Next.js) | AI sinh theo yêu cầu, tệp mô tả và trang tham khảo của nhóm |
+| Kiểm thử tự động và script đo | AI sinh |
+| `PRIVACY`, `PRIVACY_KID`, `THREATMODEL`, `BaoCaoKyThuatMang`, `AI_USAGE` | AI sinh bản nháp |
+| `BaoCao.docx` | AI sinh bản nháp, sơ đồ và ảnh màn hình; chỗ tô vàng do nhóm điền |
+| Số đo và kết quả thử trên Windows | **Không** do AI cung cấp; để trống cho nhóm |
 
-## 3. Cách kiểm chứng đã có (do chính quy trình AI thực hiện)
+## 4. Kiểm chứng do AI thực hiện
 
-- Kiểm thử tự động: `pytest` cho server và lõi agent; typecheck, lint, build cho dashboard.
-- Review mã tự động (do tác nhân AI khác thực hiện, **không phải người**).
+- `pytest`: **416 ca đạt, 0 ca lỗi**, chạy ngày 25/12/2026 trên macOS, Python 3.14.
+- Dashboard: kiểm tra kiểu, lint và build; xem ảnh chụp ở màn hình rộng và ở 390 điểm ảnh.
+- Chạy cả chuỗi Caddy, Next.js, FastAPI trên macOS ngày 24/12/2026.
+- Rà soát mã do tác nhân AI khác làm, **không phải người**.
 
-Các kiểm chứng trên do công cụ AI chạy trong phiên làm việc; người soạn tài liệu này không có số liệu về số test, số ca đạt hay độ phủ nên **không nêu**. Nhóm cần tự chạy lại và ghi kết quả (mục 5).
+Nhóm cần tự chạy lại và ghi kết quả của mình ở mục 6.
 
-## 4. Chưa được kiểm chứng tại thời điểm sinh tài liệu
+## 5. Chưa được kiểm chứng
 
-Nói thẳng, không giảm nhẹ:
+1. **Phần chạy trên Windows chưa từng chạy trên Windows thật:** service, tường lửa, đặt DNS, khóa phiên, DPAPI, phân quyền thư mục, chính sách trình duyệt, tray, script cài và gỡ. Kiểm thử tự động dùng bộ giả lập. `[NHÓM ĐIỀN: ngày thử trên Windows và kết quả]`
+2. **Chưa có số đo M4 và M5:** CPU, RAM, độ trễ, sai số đếm giờ, thời gian phục hồi.
+3. **Chưa có kết quả thử vượt rào M3** và nghiệm thu trên Windows.
+4. **Văn bản pháp luật mới tra qua các trang tổng hợp, chưa đọc văn bản gốc.** Nghị định 356/2025/NĐ-CP được ghi nhận là đã thay thế Nghị định 13/2023/NĐ-CP. Chưa tìm được tình trạng hiệu lực của Nghị định 56/2017/NĐ-CP.
+5. Chưa có đánh giá bảo mật độc lập. Danh mục ASVS và bảng STRIDE là phân tích trên thiết kế.
 
-1. **Mã chạy trên Windows chưa được chạy trên máy Windows.** Service (win32service, SERVICE_CONTROL_SESSIONCHANGE), luật Windows Firewall (`netsh advfirewall`), đặt DNS card mạng, `WTSDisconnectSession`, DPAPI, ACL, chính sách trình duyệt, tray/overlay/pywebview: tất cả được viết trên macOS (spec dự kiến kiểm thử lõi bằng `FakeWinAdapter`), **chưa từng được chạy trên Windows thật**. Có thể sai khi chạy thật.
-2. **Số đo M4 và M5 chưa có.** Không có số liệu CPU/RAM, độ trễ DNS, độ trễ chính sách/lệnh khẩn, sai số đếm giờ, thời gian phục hồi. Mọi bảng kết quả trong `BaoCaoKyThuatMang.md` đang để trống.
-3. **Chưa có kết quả thử nghiệm thực tế** cho các kỹ thuật vượt rào M3 và cho tiêu chí nghiệm thu trong đề bài.
-4. **Trích dẫn pháp luật chưa được đối chiếu văn bản gốc**; các chỗ ghi `[cần đối chiếu văn bản gốc]` phải được nhóm kiểm tra.
-5. Bước trẻ từ đủ 7 tuổi xác nhận đồng ý (NĐ 13/2023) **chưa được thiết kế** (xem `PRIVACY.md` mục 7).
-6. Chưa có đánh giá bảo mật độc lập; checklist ASVS và bảng STRIDE là phân tích trên thiết kế.
+Mục “bước trẻ xác nhận đồng ý chưa được thiết kế” ở bản cũ đã làm xong ngày 20/11/2026 (`child.consent_at`, commit `c74dadc`).
 
-## 5. Bảng để nhóm hoàn thiện
+## 6. Bảng để nhóm hoàn thiện
 
-> [NHÓM ĐIỀN: một dòng cho mỗi phần/thành viên. "Kiểm chứng" là việc **bạn** đã làm (đọc mã từng dòng, chạy test, chạy trên VM, sửa lỗi tìm được...), không phải việc AI đã làm.]
+> [NHÓM ĐIỀN: “Kiểm chứng” là việc **bạn** đã làm, ví dụ đọc mã, chạy kiểm thử, chạy trên máy ảo, sửa lỗi tìm được. Không ghi việc AI đã làm.]
 
 | Phần | Công cụ | Mức độ dùng AI | Nhóm đã tự kiểm chứng bằng cách nào | Người chịu trách nhiệm |
 |---|---|---|---|---|
-| Spec/kiến trúc | Claude Code | Đề xuất; nhóm chọn D1–D10 | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
-| Server (FastAPI, bảo mật) | Claude Code | Sinh mã | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
+| Đặc tả, kiến trúc | Claude Code | Đề xuất; nhóm chọn D1–D10 | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
+| Máy chủ (FastAPI, bảo mật) | Claude Code | Sinh mã | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
 | Lõi agent `ogk_core` | Claude Code | Sinh mã | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
-| Agent Windows (`ogk_win`, service, tray) | Claude Code | Sinh mã | `[NHÓM ĐIỀN: chạy trên VM Windows 11 theo tests/windows_manual.md]` | `[NHÓM ĐIỀN]` |
-| Dashboard | Claude Code | Sinh mã | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
-| Tài liệu pháp lý/riêng tư | Claude Code | Sinh nháp | `[NHÓM ĐIỀN: đối chiếu văn bản gốc]` | `[NHÓM ĐIỀN]` |
+| Agent Windows (`ogk_win`, service, tray) | Claude Code | Sinh mã | `[NHÓM ĐIỀN: chạy trên máy ảo Windows 11 theo tests/windows_manual.md]` | `[NHÓM ĐIỀN]` |
+| Dashboard | Claude Code; ảnh nền Dreamina (đã gỡ) | Sinh mã | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
+| Tài liệu pháp lý, riêng tư | Claude Code | Sinh nháp | `[NHÓM ĐIỀN: đối chiếu văn bản gốc]` | `[NHÓM ĐIỀN]` |
 | Báo cáo mạng M1–M6 | Claude Code | Sinh khung; số liệu do nhóm đo | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
-| Báo cáo chính | `[NHÓM ĐIỀN: ghi rõ nếu có dùng AI để viết/sửa]` | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
+| Báo cáo chính `BaoCao.docx` | Claude Code (Opus 5.6) | Sinh bản nháp ngày 25/12/2026 | `[NHÓM ĐIỀN: đã đọc lại, sửa và điền phần nào]` | `[NHÓM ĐIỀN]` |
+| Video demo | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` | `[NHÓM ĐIỀN]` |
 
-## 6. Lưu ý cho vấn đáp cá nhân
+## 7. Lưu ý cho vấn đáp cá nhân
 
 Vấn đáp yêu cầu **từng người** giải thích được các lựa chọn kỹ thuật. Nếu không giải thích được phần mình chịu trách nhiệm thì việc dùng AI không giúp ích. 12 câu tự kiểm tra (đáp án nằm trong spec và `docs/BaoCaoKyThuatMang.md`; hãy tự trả lời bằng lời của mình):
 

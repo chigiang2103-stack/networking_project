@@ -124,7 +124,7 @@ Quên mật khẩu, hoặc máy chủ cũ còn dùng mật khẩu trong bảng: 
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 414 passed trong khoảng 25 giây (macOS, Python 3.14)
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 416 passed trong khoảng 29 giây (macOS, Python 3.14)
 .venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 10 kịch bản
 ```
 
@@ -139,13 +139,13 @@ Quên mật khẩu, hoặc máy chủ cũ còn dùng mật khẩu trong bảng: 
 
 ## Tình trạng kiểm chứng (trung thực)
 
-Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 414 test):
+Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 416 test):
 - Server: xác thực, chính sách có chữ ký, ghép đôi, heartbeat, sự kiện, lệnh khẩn, yêu cầu của con, báo cáo, xóa dữ liệu.
 - Logic agent: `ogk_core` (chính sách, lịch, quota, luật tên miền/ứng dụng), `service` (bộ ép luật, DNS proxy, đồng bộ, WebSocket, netguard, Local API) với bộ giả lập Windows (`FakeWinAdapter`).
 - Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị, hai máy của một bé dùng chung hạn mức. Chạy trên TLS thật với ghim SPKI.
 - Giao diện dashboard được kiểm bằng `npm run typecheck`, `npm run lint`, `npm run build`; chưa có kiểm thử giao diện tự động.
 
-**Chưa được chạy trên Windows thật tính đến thời điểm viết:** bọc Windows Service (`agent/service/win_service.py`), `RealWinAdapter` (phiên, tiến trình, DNS, tường lửa, ACL, DPAPI, policy trình duyệt), tray (`agent/tray`), `install.ps1` và `uninstall.ps1`. Caddy cũng chưa được chạy với `deploy/Caddyfile` trong quá trình phát triển. Cần làm theo [`tests/windows_manual.md`](tests/windows_manual.md) trên VM Windows 11 và ghi kết quả trước khi coi các phần này là đã kiểm chứng.
+**Chưa được chạy trên Windows thật tính đến thời điểm viết:** bọc Windows Service (`agent/service/win_service.py`), `RealWinAdapter` (phiên, tiến trình, DNS, tường lửa, ACL, DPAPI, policy trình duyệt), tray (`agent/tray`), `install.ps1` và `uninstall.ps1`. Caddy với `deploy/Caddyfile` mới được chạy trên macOS (24/12/2026), chưa thử với máy Windows nối vào. Cần làm theo [`tests/windows_manual.md`](tests/windows_manual.md) trên VM Windows 11 và ghi kết quả trước khi coi các phần này là đã kiểm chứng.
 
 ## Tài liệu
 

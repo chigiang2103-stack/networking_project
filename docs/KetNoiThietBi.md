@@ -42,7 +42,7 @@ Máy Windows **luôn chủ động gọi ra** máy chủ, nên không phải m�
 | CA tự cấp của phòng lab; agent chỉ tin CA này | Máy chủ giả dùng chứng chỉ khác |
 | Ghim khóa công khai của chứng chỉ máy chủ (SPKI SHA-256), kiểm tra ngay khi bắt tay TLS | Nghe lén, giả mạo máy chủ trong LAN |
 | Mã ghép đôi 8 ký tự, dùng một lần, hạn 10 phút | Máy lạ tự ghép vào tài khoản |
-| Token thiết bị 15 phút, refresh token xoay vòng; dùng lại token cũ thì thiết bị bị thu hồi | Đánh cắp token |
+| Token thiết bị 15 phút, refresh token xoay vòng; dùng lại token cũ sau khi token mới đã hoạt động thì thiết bị bị thu hồi | Đánh cắp token |
 | Luật ký Ed25519; agent chỉ giữ khóa công khai | Trẻ sửa luật lưu trên máy |
 
 ## 1.3. Công cụ cần có

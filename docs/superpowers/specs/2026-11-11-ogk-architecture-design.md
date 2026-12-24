@@ -114,7 +114,7 @@ Tray (phiên người dùng) ──HTTP 127.0.0.1:47600 + X-OGK-Local──► S
 
 - **Server:** fastapi, uvicorn, sqlalchemy, alembic, argon2-cffi, cryptography, pyjwt, pytest, httpx.
 - **Agent:** pywin32, psutil, dnslib, cryptography, httpx, websockets, tldextract (snapshot offline, không tải mạng), pystray, pillow, pywebview, pytest.
-- **Dashboard:** đã có; thêm `recharts` qua component `chart` của shadcn.
+- **Dashboard:** đã có; biểu đồ vẽ bằng HTML/CSS (`day-strip`, `week-bars`, `bar-list`), không cần thư viện.
 - **Hạ tầng:** Caddy (`brew install caddy`).
 
 ---
@@ -137,7 +137,7 @@ parent 1 ──< child 1 ──< device
 | `session` | id_hash PK, parent_id, csrf_token, ip, expires_at | 12 giờ; logout xóa dòng |
 | `child` | id, parent_id, nickname_enc, birth_year, created_at, consent_at | Chỉ năm sinh; nickname AES-GCM; `consent_at` = lần đầu trẻ bấm "Em đã hiểu và đồng ý" (NĐ 13/2023, migration 0002) |
 | `daily_usage` | (device_id, day) PK, child_id, used_sec | Cập nhật từ heartbeat; nguồn cho biểu đồ thời lượng ngày/tuần |
-| `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, revoked_at, last_seen, applied_version, clock_skew_sec | |
+| `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, pending_jti, revoked_at, last_seen, applied_version, clock_skew_sec | |
 | `enroll_code` | code_hash, child_id, created_by, expires_at (+10'), used_at, guardian_confirmed | Điểm ghi nhận đồng ý (NĐ 13/2023) |
 | `policy` | id, child_id, version, body_json, signature, created_by, created_at | UNIQUE(child_id, version) |
 | `event` | id, idem_key UNIQUE, ts, device_id, child_id, type, subject, duration_sec, policy_id | Đúng lược đồ đề bài + idem_key |
@@ -193,7 +193,7 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 2. Agent kết nối TLS, **kiểm tra pin trước mọi request** → `POST /api/enroll {code, fp_hash, device_name}` → `{device_id, access_token, refresh_token, policy_pubkey, server_time}`.
 3. Agent mở WS `/ws/device`, gửi token trong tin nhắn đầu tiên.
 4. Heartbeat mỗi 60s.
-5. Refresh: `POST /api/device/token/refresh` xoay vòng; refresh cũ bị dùng lại → thu hồi thiết bị + audit.
+5. Refresh: `POST /api/device/token/refresh` xoay vòng; refresh cũ bị dùng lại sau khi cặp mới đã được dùng → thu hồi thiết bị + audit; cặp mới chưa từng được dùng (phản hồi bị mất) → cấp lại cặp khác (`device.pending_jti`, migration 0004).
 6. Gỡ thiết bị: `DELETE /api/devices/{id}` → `revoked_at`; mọi token bị từ chối.
 
 `fp_hash = SHA-256(MachineGuid ‖ salt_cố_định)`; server không thấy giá trị gốc. Access token: JWT EdDSA 15 phút, claim `sub=device_id`, `typ=device`.
@@ -255,7 +255,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 | Endpoint | Mục đích |
 |---|---|
 | `GET /status` | còn lại bao lâu, khóa/không, lý do, ai đặt luật |
-| `POST /idle {idle_sec}` | tray báo thời gian rảnh mỗi 5s |
+| `POST /idle {idle_sec, fg_pid}` | tray báo thời gian rảnh và PID của cửa sổ phía trước mỗi 5s |
 | `GET /notices` | long-poll: các lần chặn để hiện cửa sổ giải thích |
 | `POST /request` | "Xin thêm giờ" / "Em nghĩ trang này bị chặn nhầm" |
 | `GET /kid-link` | token mở trang `/kid` |
@@ -294,7 +294,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 - Quét mỗi 1s (psutil), chỉ tiến trình thuộc phiên người dùng không phải admin.
 - PID mới → SHA-256 exe, cache theo (path, size, mtime).
 - Khớp **hash trước**, tên sau; hash cũng xác định nhóm cho ngân sách.
-- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua). *Triển khai thực tế:* service ở session 0 không thấy cửa sổ, nên chỉ ghi cho ứng dụng có trong luật chặn/cho phép hoặc được xếp nhóm; khóa của `group_of` là SHA-256 hoặc tên tệp chữ thường; khiếu nại "chặn nhầm" chỉ áp dụng cho tên miền.
+- Chặn → kill cây tiến trình, event `blocked_app`, notice cho tray. Event `app_start`/`app_stop` cho tiến trình có cửa sổ (lọc theo danh sách tiến trình hệ thống bỏ qua). *Triển khai thực tế:* service ở session 0 không thấy cửa sổ, nên tray báo PID của cửa sổ phía trước, service tra tên và chỉ cộng giờ khi máy không khóa và không nhàn rỗi; `app_stop.duration_sec` là số giây ở phía trước của một đoạn tối đa 5 phút; khóa của `group_of` là SHA-256 hoặc tên tệp chữ thường; khiếu nại "chặn nhầm" chỉ áp dụng cho tên miền.
 - `# shortcut: polling 1s nên app có thể chạy ≤1s trước khi bị kill; nâng cấp lên WMI Win32_ProcessStartTrace nếu cần nhanh hơn.`
 
 ### 4.3 Đếm giờ và khóa máy
@@ -309,7 +309,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 
 ### 4.4 Chính sách hết hạn (D5)
 
-`trusted_now − max(issued_at, lần cuối heartbeat xác nhận bản đang giữ là mới nhất) > 7 ngày` mà chưa nhận bản mới → dùng `default_policy.json` (lọc DNS nhóm `inappropriate` + `vpn_proxy`, quota 90/120 phút, lịch 06:00–21:00), thông báo cho trẻ qua tray, audit `policy_fallback`. Có mạng lại → nhận bản mới bình thường.
+`trusted_now − max(issued_at, lần cuối heartbeat xác nhận bản đang giữ là mới nhất) > 7 ngày` mà chưa nhận bản mới → dùng `default_policy.json` (lọc DNS nhóm `social` + `game` + `inappropriate` + `vpn_proxy`, quota 90/120 phút, lịch 06:00–21:00), thông báo cho trẻ qua tray, audit `policy_fallback`. Có mạng lại → nhận bản mới bình thường.
 
 ### 4.5 Chống vượt rào (M3)
 
@@ -411,7 +411,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 ### 6.4 Giao diện
 
 - **Phụ huynh:** đăng nhập; trẻ & thiết bị; mã ghép đôi; quota & nhóm; lịch 7×48 dạng lưới kéo chọn (điện thoại: từng ngày một); danh sách miền/app; yêu cầu của trẻ; báo cáo ngày/tuần; nhật ký; xuất CSV.
-- **Trẻ (`/kid`):** chữ to, biểu tượng, câu ngắn cấp 1 — "Hôm nay em đã dùng gì", "Luật nào đã thay đổi", "Ứng dụng này ghi nhận gì về em". GSAP chỉ cho hiệu ứng nhẹ.
+- **Trẻ (`/kid`):** chữ to, biểu tượng, câu ngắn cấp 1 — "Hôm nay em đã dùng gì", "Luật nào đã thay đổi", "Ứng dụng này ghi nhận gì về em".
 - Responsive từ 360px.
 
 ---

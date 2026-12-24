@@ -8,7 +8,7 @@ Bản dành cho trẻ: `docs/PRIVACY_KID.md`.
 Quy ước cột "Ai xem được":
 - **PH** = phụ huynh sở hữu trẻ (vai trò `parent`; mọi truy vấn lọc theo `owner_id`, không sở hữu thì trả 404 — spec 3.5).
 - **Trẻ** = vai trò `child-view`, qua trang `/kid` (spec 3.6): chỉ thấy dữ liệu của chính mình; chỉ gửi được yêu cầu của mình (xin thêm giờ, báo chặn nhầm) và xác nhận đã hiểu OGK.
-- **Admin** = vai trò `admin`: mới chỉ có trong mô hình dữ liệu; chưa có chức năng hay bước kiểm tra quyền nào dùng tới vai trò này.
+- **Admin** = vai trò `admin`: chỉ xem danh sách tài khoản (email, vai trò, ngày tạo, số trẻ) và tạo tài khoản phụ huynh qua `/api/admin/parents`. Mọi API về trẻ, báo cáo, luật và thiết bị trả 403 cho vai trò này.
 - **Người vận hành** = người có quyền đọc trực tiếp file DB/máy chủ (không qua ứng dụng).
 
 Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày (spec 2.4). Chỗ spec không nêu thời hạn được ghi rõ là **spec chưa quy định** — nhóm cần quyết định (xem mục 7).
@@ -45,6 +45,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `device.fingerprint_hash` | `SHA-256(MachineGuid ‖ salt_cố_định)`: nhận biết máy đã ghép đôi; server không thấy MachineGuid gốc | Như trên | Hệ thống (không hiển thị) |
 | `device.refresh_hash` | Băm refresh token hiện tại (xác thực thiết bị) | Như trên | Hệ thống |
 | `device.prev_refresh_hash` | Băm refresh token liền trước để phát hiện dùng lại → thu hồi thiết bị | Như trên | Hệ thống |
+| `device.pending_jti` | Mã của access token vừa cấp, để biết cặp token mới đã tới máy trẻ chưa. Máy bị rớt mạng đúng lúc đổi token được thử lại thay vì bị thu hồi | Đến khi máy dùng token mới lần đầu | Hệ thống |
 | `device.revoked_at` | Thu hồi thiết bị; mọi token bị từ chối | Như trên | PH (trạng thái) |
 | `device.last_seen` | Lần heartbeat gần nhất, hiển thị online/offline | Như trên | PH |
 | `device.applied_version` | Phiên bản chính sách agent đã áp dụng | Như trên | PH |
@@ -142,7 +143,7 @@ Chặn tên miền chỉ đối chiếu *tên miền* trong truy vấn DNS; agen
   Lưu ý: xóa `usage` cũng đặt lại bộ đếm giờ **hôm nay** trên máy trẻ (trẻ có lại đủ hạn mức của ngày).
   Lưu ý: theo spec, thao tác này **không** xóa `audit_log`, `command`, `policy` — nhật ký còn lại tối đa 90 ngày.
 - **Chưa có tự xóa:** `session` và `enroll_code` hết hạn, các phiên bản `policy` cũ (server) và bảng `usage` (agent: mỗi ngày một dòng tổng số giây) không nằm trong tác vụ 90 ngày; chúng chỉ mất khi xóa trẻ/gỡ agent. Đây là điểm cần bổ sung nếu triển khai lâu dài.
-- **Ứng dụng nào được ghi nhận:** `app_start`/`app_stop` chỉ ghi cho ứng dụng có trong danh sách chặn/cho phép hoặc được xếp nhóm ở mục Ứng dụng & Khung giờ (service chạy ở session 0 không thấy cửa sổ nào đang mở). Vì vậy mục "ứng dụng dùng nhiều" của báo cáo chỉ gồm các ứng dụng đó.
+- **Ứng dụng nào được ghi nhận:** chỉ ứng dụng có cửa sổ **đang ở phía trước** khi trẻ đang dùng máy (máy không khóa, có thao tác trong 5 phút gần nhất). Mỗi 5 giây tray báo cho service số hiệu tiến trình (PID) của cửa sổ đó; service tự tra ra tên tệp exe rồi cộng số giây. **Không** ghi tiêu đề cửa sổ, nội dung hay tên tài liệu đang mở. Ứng dụng chạy nền và thành phần của Windows (Explorer, màn hình khóa, ô tìm kiếm) không được ghi. Số giây gộp theo từng đoạn tối đa 5 phút.
 - **Không rời máy chủ của gia đình/nhóm:** server chạy trong LAN sau Caddy; không dùng dịch vụ phân tích, quảng cáo, đám mây hay bên thứ ba nào. Danh mục cấm của đề bài cấm gửi dữ liệu cho bên thứ ba.
 
 ## 5. Biện pháp bảo vệ (spec 5.1–5.2)

@@ -114,16 +114,17 @@ Chi tiết và xử lý sự cố: [`agent/README.md`](agent/README.md).
 
 Do `server/seed.py` tạo:
 
-| Email | Mật khẩu |
-|---|---|
-| `demo@ogk.lab` | `Demo-OGK-2026` |
+| Vai trò | Email | Mật khẩu |
+|---|---|---|
+| Phụ huynh | `demo@ogk.lab` | `Demo-OGK-2026` |
+| Quản trị (tạo tài khoản phụ huynh, không xem được dữ liệu của trẻ) | `admin@ogk.lab` | `Admin-OGK-2026` |
 
-Đổi mật khẩu này nếu máy chủ nằm ngoài mạng thử nghiệm. Seed cũng tạo một con tên "An" và nạp `data/categories.csv`.
+Đăng nhập rồi đổi cả hai mật khẩu nếu máy chủ nằm ngoài mạng thử nghiệm. Seed cũng tạo một con tên "An" và nạp `data/categories.csv`.
 
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 379 passed trong khoảng 25 giây (macOS, Python 3.14)
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 397 passed trong khoảng 25 giây (macOS, Python 3.14)
 .venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 9 kịch bản
 ```
 

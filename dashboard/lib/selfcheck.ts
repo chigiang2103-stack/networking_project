@@ -210,4 +210,29 @@ assert.deepEqual(
   diffLines(null, { status: "approved", type: "more_time", x: 1 }),
   ["Trả lời: đồng ý", "Loại: xin thêm giờ", "x: 1"] // unknown fields stay visible, a log hides nothing
 )
+import { isOnline, pausedDevices } from "./devices"
+const at = Date.parse("2026-12-24T12:00:00Z")
+const pc = {
+  id: 1,
+  name: "PC",
+  last_seen: "2026-12-24T11:58:00Z",
+  applied_version: 1,
+  clock_skew_sec: 0,
+  paused: true,
+  revoked: false,
+}
+assert.equal(isOnline(pc, at), true)
+assert.equal(isOnline({ ...pc, last_seen: null }, at), false)
+assert.deepEqual(
+  pausedDevices(
+    [
+      pc,
+      { ...pc, paused: false },
+      { ...pc, revoked: true },
+      { ...pc, last_seen: "2026-12-24T11:00:00Z" }, // off: what it last said no longer matters
+    ],
+    at
+  ),
+  [pc]
+)
 console.log("selfcheck ok")

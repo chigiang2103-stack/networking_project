@@ -21,6 +21,7 @@ export interface Device {
   last_seen: string | null
   applied_version: number | null
   clock_skew_sec: number | null
+  paused: boolean // OGK stopped itself there: its tray icon cannot be shown
   revoked: boolean
 }
 

@@ -27,6 +27,7 @@ import { Gate } from "@/components/states"
 import { Button } from "@/components/ui/button"
 import { useLoad } from "@/hooks/use-load"
 import { api, errText, send } from "@/lib/api"
+import { isOnline, pausedDevices } from "@/lib/devices"
 import { matchPreset, PRESETS } from "@/lib/presets"
 import type { Child, Device, KidRequest, Policy, Report } from "@/lib/types"
 import { formatVn } from "@/lib/time"
@@ -73,7 +74,6 @@ const NAV = [
   ["/audit", "Nhật ký thay đổi", "Ai đã đổi gì và lúc nào", ScrollText, true],
 ] as const
 
-const ONLINE_MS = 3 * 60_000
 const ROW =
   "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 const ROW_ON = "bg-foreground/8 font-medium text-foreground"
@@ -159,10 +159,8 @@ export default function ChildLayout({
       .filter(Boolean)
       .sort()
       .at(-1) ?? null
-  const online =
-    lastSeen != null &&
-    now - Date.parse(lastSeen.endsWith("Z") ? lastSeen : lastSeen + "Z") <
-      ONLINE_MS
+  const online = live.some((d) => isOnline(d, now))
+  const paused = pausedDevices(live, now)
   const nPending = pending.data?.length ?? 0
   const c = child.data
   const preset =
@@ -349,6 +347,23 @@ export default function ChildLayout({
       </header>
 
       <main className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {paused.length > 0 && (
+          <div
+            role="alert"
+            className="mb-6 rounded-xl border border-destructive/40 bg-destructive/10 p-5"
+          >
+            <p className="font-semibold text-destructive">
+              OGK đang tạm ngưng trên {paused.map((d) => d.name).join(", ")}
+            </p>
+            <p className="mt-1 max-w-3xl text-sm">
+              Biểu tượng OGK trên máy bị tắt nhiều lần hoặc không mở được. OGK
+              không kiểm soát khi bé không nhìn thấy biểu tượng, nên máy đang
+              không đếm giờ, không khóa và không lọc web. OGK tự mở lại biểu
+              tượng mỗi phút. Nếu báo này không mất, hãy khởi động lại máy và
+              hỏi bé.
+            </p>
+          </div>
+        )}
         <Gate state={child}>
           {(c) => (
             <ChildContext.Provider value={c}>

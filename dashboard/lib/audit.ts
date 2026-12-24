@@ -17,9 +17,10 @@ const LABELS: Record<string, string> = {
   "request.resolve": "Trả lời yêu cầu của bé",
   "child.data_wipe": "Xóa dữ liệu của bé",
   uninstall: "Gỡ cài đặt ứng dụng",
+  uninstall_denied: "Nhập sai mật khẩu gỡ cài đặt",
   clock_tamper: "Phát hiện chỉnh đồng hồ",
   policy_fallback: "Dùng luật mặc định",
-  tray_missing: "Không thấy biểu tượng OGK ở khay hệ thống",
+  tray_missing: "Tạm ngưng kiểm soát vì không giữ được biểu tượng OGK",
   safe_mode_boot: "Máy khởi động chế độ an toàn",
   dns_reset: "Cài lại DNS",
 }

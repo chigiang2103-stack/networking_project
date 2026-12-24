@@ -14,17 +14,25 @@ import { Label } from "@/components/ui/label"
 import { useLoad } from "@/hooks/use-load"
 import { useNow } from "@/hooks/use-now"
 import { api, errText, send } from "@/lib/api"
+import { pausedDevices } from "@/lib/devices"
 import { dayState, vnMinute, vnSlot } from "@/lib/schedule"
 import { formatMinutes } from "@/lib/time"
-import type { Child, Policy, Report } from "@/lib/types"
+import type { Child, Device, Policy, Report } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
-type Row = { child: Child; policy: Policy; today: Report }
+type Row = {
+  child: Child
+  policy: Policy
+  today: Report
+  devices: Device[]
+}
 
 /** One line per child, with that child's day drawn on it. */
-function ChildRow({ child, policy, today }: Row) {
+function ChildRow({ child, policy, today, devices }: Row) {
   const now = useNow()
   const minute = vnMinute(now)
   const row = policy.body.schedule[vnSlot(now).day] ?? ""
+  const paused = pausedDevices(devices, now.getTime()).length > 0
   const limit = today.limit_today_sec
   const used = today.days.at(-1)?.used_sec ?? 0
   const s = dayState(
@@ -51,7 +59,14 @@ function ChildRow({ child, policy, today }: Row) {
           <span className="shrink-0 text-sm text-muted-foreground">
             {now.getFullYear() - child.birth_year} tuổi
           </span>
-          <span className="ml-auto shrink-0 text-sm tabular-nums">{text}</span>
+          <span
+            className={cn(
+              "ml-auto shrink-0 text-sm tabular-nums",
+              paused && "font-medium text-destructive"
+            )}
+          >
+            {paused ? "OGK đang tạm ngưng" : text}
+          </span>
           <ChevronRight
             className="size-4 shrink-0 self-center text-muted-foreground"
             aria-hidden
@@ -75,11 +90,12 @@ export default function ChildrenPage() {
     const children = await api<Child[]>("/api/children")
     return Promise.all(
       children.map(async (child): Promise<Row> => {
-        const [policy, today] = await Promise.all([
+        const [policy, today, devices] = await Promise.all([
           api<Policy>(`/api/children/${child.id}/policy`),
           api<Report>(`/api/children/${child.id}/reports?range=day`),
+          api<Device[]>(`/api/children/${child.id}/devices`),
         ])
-        return { child, policy, today }
+        return { child, policy, today, devices }
       })
     )
   }, [])

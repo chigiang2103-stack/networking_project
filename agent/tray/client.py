@@ -46,8 +46,8 @@ class LocalClient:
     def status(self) -> dict:
         return self._call("GET", "/status")
 
-    def idle(self, idle_sec: float) -> None:
-        self._call("POST", "/idle", {"idle_sec": idle_sec})
+    def idle(self, idle_sec: float, fg_pid: int | None = None) -> None:
+        self._call("POST", "/idle", {"idle_sec": idle_sec, "fg_pid": fg_pid})
 
     def notices(self, wait: int = 25) -> list[dict]:
         return (self._call("GET", f"/notices?wait={wait}", timeout=wait + 10) or {}).get("notices", [])

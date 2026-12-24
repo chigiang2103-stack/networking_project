@@ -52,6 +52,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 | 3.1 | Dashboard chặn ứng dụng `notepad.exe` (lấy hash từ máy); con mở Notepad | Notepad bị đóng trong ≤ 1–2 s; cửa sổ giải thích "Ứng dụng … tạm thời không mở được" + nút "Em hiểu rồi" | [ ] | |
 | 3.2 | Admin chép `C:\Windows\System32\notepad.exe` thành `C:\Users\Public\game.exe`; con chạy `game.exe` | Vẫn bị chặn (khớp theo SHA-256) | [ ] | |
 | 3.3 | Tài khoản phụ huynh (admin) mở Notepad | Không bị chặn (không áp cho admin) | [ ] | |
+| 3.4 | Con mở Notepad và Paint cùng lúc, để Paint ở cửa sổ trước 6 phút, Notepad nằm sau; rồi mở Máy tính (Calculator, ứng dụng Store) ở trước 6 phút | Báo cáo ngày: chỉ Paint được cộng khoảng 6 phút, Notepad gần 0; Calculator hiện là "Ứng dụng từ Microsoft Store" | [ ] | |
 
 ## 4. Lọc web và chống vượt rào (M1, M3)
 

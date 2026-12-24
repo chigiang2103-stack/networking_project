@@ -36,8 +36,8 @@ def _wait(db, pred, timeout=2.0):
 
 # 1
 def test_refresh_reuse_closes_open_ws(client, device):
-    client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]})
-    ws, s = _open(client, device)
+    new = client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]}).json()
+    ws, s = _open(client, {**device, "access": new["access_token"]})
     try:
         assert client.post("/api/device/token/refresh",
                            json={"refresh_token": device["refresh"]}).status_code == 401
@@ -96,7 +96,8 @@ def test_login_10000_char_password_422(client):
 
 # 5
 def test_enroll_refresh_reuse_and_child_delete_audits_have_ip(client, parent_client, device, db):
-    client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]})
+    new = client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]}).json()
+    client.get("/api/device/policy", headers={"Authorization": f"Bearer {new['access_token']}"})
     client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]})
     parent_client.delete(f"/api/children/{device['child_id']}")
     db.expire_all()

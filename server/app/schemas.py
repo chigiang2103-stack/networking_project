@@ -11,6 +11,16 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=256)
 
 
+class AccountIn(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(max_length=256)
+
+
+class PasswordChange(BaseModel):
+    old_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
 # ---- policy ----
 _DOMAIN_RE = r"^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$"
 Domain = Annotated[

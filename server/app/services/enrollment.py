@@ -61,12 +61,15 @@ def enroll(db: Session, code: str, fp_hash: str, name: str, settings: Settings, 
 def rotate_refresh(db: Session, raw: str, settings: Settings, now, ip: str | None = None) -> dict:
     h = tokens.sha256_hex(raw)
     dev = db.scalar(select(m.Device).where(m.Device.refresh_hash == h))
+    reused = None if dev else db.scalar(select(m.Device).where(m.Device.prev_refresh_hash == h))
+    if reused is not None and reused.pending_jti:
+        dev = reused  # the new pair was never used: the reply got lost, so this is a retry, not a theft
     if dev is not None and dev.revoked_at is None:
-        access, refresh, new_hash = _issue_pair(dev, settings)
-        dev.prev_refresh_hash, dev.refresh_hash = dev.refresh_hash, new_hash
+        access, refresh, dev.refresh_hash = _issue_pair(dev, settings)
+        dev.prev_refresh_hash = h
+        dev.pending_jti = tokens.verify(settings.jwt_sk, access, "device")["jti"]
         db.commit()
         return {"access_token": access, "refresh_token": refresh}
-    reused = db.scalar(select(m.Device).where(m.Device.prev_refresh_hash == h))
     if reused is not None and reused.revoked_at is None:
         reused.revoked_at = now
         audit.record(db, actor="system", action="device.refresh_reuse",

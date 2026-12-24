@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from tray.client import LocalApiError, LocalClient
-from tray.main import idle_seconds, poll_notices, refresh
+from tray.main import child_window, idle_seconds, poll_notices, refresh
 
 STATUS = {"remaining_sec": 240, "state": "ok", "grace_left_sec": None, "policy_author": "Mẹ",
           "policy_version": 3, "fallback": False, "online": True}
@@ -62,7 +62,9 @@ def test_sends_header_and_parses_status(server):
     assert c.status() == STATUS
     assert seen[-1][2] == "secret"
     c.idle(12.5)
-    assert seen[-1] == ("POST", "/idle", "secret", {"idle_sec": 12.5})
+    assert seen[-1] == ("POST", "/idle", "secret", {"idle_sec": 12.5, "fg_pid": None})
+    refresh(c, 1.0, 77)
+    assert ("POST", "/idle", "secret", {"idle_sec": 1.0, "fg_pid": 77}) in seen
     assert c.request("more_time", "screen_time", 15) == {"ok": True, "queued": False}
     assert seen[-1][3] == {"type": "more_time", "subject": "screen_time", "minutes": 15}
     assert c.kid_link() is None  # 503 = offline
@@ -95,3 +97,9 @@ def test_loop_helpers_survive_server_down(server):
 def test_idle_seconds_handles_tick_wraparound():
     assert idle_seconds(10_000, 4_000) == 6.0
     assert idle_seconds(500, 0xFFFFFFFF - 499) == 1.0
+
+
+def test_foreground_pid_hides_the_trays_own_windows():
+    assert child_window(55, own={10, 11}) == 55
+    assert child_window(11, own={10, 11}) is None  # "Hôm nay em đã dùng gì" is not an app the child used
+    assert child_window(0, own=set()) is None  # no window in front

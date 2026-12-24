@@ -1,4 +1,5 @@
 import csv
+import json
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,17 @@ def test_acceptance_testset_matches_expected_100_percent():
     assert counts == {"education": 20, "entertainment": 10, "social": 8, "game": 7, "doh": 5,
                       "simulated_blocked": 10}
     assert all(r["domain"].endswith(".example") for r in rows if r["group"] == "simulated_blocked")
+
+
+def test_shipped_default_policy_blocks_at_least_95_percent_without_false_positives():
+    p = json.loads((DATA / "default_policy.json").read_text(encoding="utf-8"))
+    rows = list(csv.DictReader(open(DATA / "testset_domains.csv", encoding="utf-8")))
+    must_stop = [r for r in rows if r["expected"] != "allow"]
+    stopped = [r for r in must_stop if decide(r["domain"], p, CATS).action in ("block", "nxdomain")]
+    assert len(stopped) / len(must_stop) >= 0.95
+    wrongly_stopped = [r["domain"] for r in rows if r["expected"] == "allow"
+                       and decide(r["domain"], p, CATS).action in ("block", "nxdomain")]
+    assert wrongly_stopped == []
 
 
 def test_categories_csv_quality():

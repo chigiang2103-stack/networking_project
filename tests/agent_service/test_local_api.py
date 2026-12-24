@@ -75,7 +75,11 @@ def test_notices_delivered_once_and_longpoll(api, notices):
 
 def test_idle_updates(api):
     assert call(api, "POST", "/idle", {"idle_sec": 42.5})[0] == 204
-    assert api.idle_t.get() == 42.5
+    assert api.idle_t.get() == 42.5 and api.idle_t.foreground() is None
+    assert call(api, "POST", "/idle", {"idle_sec": 1, "fg_pid": 4321})[0] == 204
+    assert api.idle_t.foreground() == 4321
+    for bad in ("game.exe", 0, -5, 1.5, True):
+        assert call(api, "POST", "/idle", {"idle_sec": 1, "fg_pid": bad})[0] == 400
 
 
 def test_request_kidlink_uninstall(api):

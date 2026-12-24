@@ -25,7 +25,7 @@ def test_pairing_heartbeat_and_signed_policy_v1(server, parent, make_agent):
 
 
 def test_policy_change_reaches_agent_within_5s_via_ws(server, parent, make_agent):
-    parent.put_policy()  # v2: open schedule
+    parent.put_policy(block_categories=[])  # v2: open schedule, social sites allowed
     ag = make_agent(sync_interval=60)  # heartbeat cannot help: only the WS push can be this fast
     assert wait_for(lambda: ag.wsc.connected, 5) and ag.pm.version == 2
     assert decide("tiktok.com", ag.pm.effective(), ag.categories).action != "block"

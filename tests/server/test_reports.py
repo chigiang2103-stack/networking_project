@@ -105,3 +105,23 @@ def test_report_day_out_of_range_is_rejected_not_a_crash(parent_client, device):
     for rng in ("day", "week"):
         assert _get(parent_client, device, range=rng, today="0001-01-01").status_code == 422
         assert _get(parent_client, device, range=rng, today="9999-12-31").status_code == 200
+
+
+def _slots(db, device, range="day"):
+    return {i: s for i, s in enumerate(reports.summary(db, device["child_id"], range, TODAY)["use_by_slot"]) if s}
+
+
+def test_use_by_slot_places_todays_use_on_the_24_hour_strip(parent_client, device, db):
+    # Vietnam midnight of TODAY is 2026-11-10T17:00:00 UTC; an app_stop covers the seconds before its ts
+    _ev(db, device, "app_stop", "a.exe", ts="2026-11-11T01:32:00", dur=300)  # 08:27-08:32 in Vietnam
+    _ev(db, device, "app_stop", "b.exe", ts="2026-11-10T17:05:00", dur=600)  # began before midnight
+    _ev(db, device, "app_stop", "c.exe", ts="2026-11-10T16:59:00", dur=600)  # yesterday
+    assert _slots(db, device) == {0: 300, 16: 180, 17: 120}
+    assert _slots(db, device, "week") == {0: 300, 16: 180, 17: 120}  # always about today
+    assert len(reports.summary(db, device["child_id"], "day", TODAY)["use_by_slot"]) == 48
+
+
+def test_use_by_slot_never_exceeds_the_half_hour(parent_client, device, db):
+    for _ in range(3):
+        _ev(db, device, "app_stop", "a.exe", ts="2026-11-11T03:30:00", dur=1500)
+    assert _slots(db, device) == {20: 1800}

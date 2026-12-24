@@ -5,7 +5,7 @@ import json
 import os
 import sys
 import uuid
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -17,6 +17,7 @@ from app.db import make_sessionmaker
 from app.services import accounts, children, enrollment, requests
 
 DEMO_EMAIL, DEMO_PASSWORD = "demo@ogk.lab", "Demo-OGK-2026"
+ADMIN_EMAIL, ADMIN_PASSWORD = "admin@ogk.lab", "Admin-OGK-2026"
 DEFAULT_CSV = Path(__file__).resolve().parent.parent / "data" / "categories.csv"
 
 
@@ -30,6 +31,8 @@ def seed(db, settings, categories_csv: Path) -> str:
     parent = db.scalar(select(m.Parent).where(m.Parent.email == DEMO_EMAIL))
     if parent is None:
         parent = accounts.create_parent(db, DEMO_EMAIL, DEMO_PASSWORD)
+    if db.scalar(select(m.Parent).where(m.Parent.email == ADMIN_EMAIL)) is None:
+        accounts.create_parent(db, ADMIN_EMAIL, ADMIN_PASSWORD, role="admin")
     child = db.scalar(select(m.Child).where(m.Child.parent_id == parent.id))
     if child is None:
         child = children.create_child(db, parent.id, "An", 2017, settings, utcnow())
@@ -56,17 +59,21 @@ def demo_data(db) -> bool:
                    refresh_hash=uuid.uuid4().hex * 2, last_seen=now, applied_version=1, clock_skew_sec=0)
     db.add(dev)
     db.flush()
-    for back, minutes in enumerate((48, 95, 120, 60, 85, 30, 75)):  # today first
+    # shortcut: made-up use ends by 20:30 so it stays inside the default schedule (06:00-21:00);
+    # seeded before about 10:00 it still starts too early, seed later in the day for a demo
+    last_use = min(now, datetime.combine(vn_day(now), time(20, 30)) - timedelta(hours=7))
+    used = (48, 95, 120, 60, 85, 30, 75)  # minutes per day, today first
+    for back, minutes in enumerate(used):
         split = {"education": minutes * 33, "entertainment": minutes * 15, "game": minutes * 6}  # seconds
         db.add(m.DailyUsage(device_id=dev.id, child_id=child.id, day=vn_day(now) - timedelta(days=back),
                             used_sec=minutes * 60, groups_json=json.dumps(split)))
 
     def ev(type, subject, back_hours, duration=None):
-        db.add(m.Event(idem_key=str(uuid.uuid4()), ts=now - timedelta(hours=back_hours), device_id=dev.id,
+        db.add(m.Event(idem_key=str(uuid.uuid4()), ts=last_use - timedelta(hours=back_hours), device_id=dev.id,
                        child_id=child.id, type=type, subject=subject, duration_sec=duration))
-    for i, (app, minutes) in enumerate((("scratch.exe", 40), ("mspaint.exe", 25), ("minecraft.exe", 20))):
+    for i, (app, percent) in enumerate((("scratch.exe", 45), ("mspaint.exe", 30), ("minecraft.exe", 10))):
         for day in range(3):
-            ev("app_stop", app, day * 24 + i + 1, minutes * 60)
+            ev("app_stop", app, day * 24 + i + 1, used[day] * 60 * percent // 100)
     for dom, n in (("hoc-toan.example", 9), ("thu-vien.example", 6), ("video.example", 4), ("tro-choi.example", 2)):
         for k in range(n):
             ev("domain_query", dom, k * 5 + 1)
@@ -89,4 +96,4 @@ if __name__ == "__main__":
         if "--demo-data" in sys.argv:
             print("Đã thêm dữ liệu mẫu (không phải số đo thật)." if demo_data(session)
                   else "Dữ liệu mẫu đã có sẵn.")
-    print(f"Tài khoản: {DEMO_EMAIL} / {DEMO_PASSWORD}\nMã ghép đôi (10 phút): {code}")
+    print(f"Phụ huynh: {DEMO_EMAIL} / {DEMO_PASSWORD}\nQuản trị: {ADMIN_EMAIL} / {ADMIN_PASSWORD}\nMã ghép đôi (10 phút): {code}")

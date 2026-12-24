@@ -9,7 +9,7 @@ from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
 from .jobs import retention
-from .routers import auth, children, device, devices, enroll, kid, reports, requests
+from .routers import admin, auth, children, device, devices, enroll, kid, reports, requests
 from .security.ratelimit import TokenBucket
 from .ws import hub as ws_hub
 
@@ -30,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.auth_bucket = TokenBucket(10, 60)
     app.state.used_jti = {}
     app.include_router(auth.router)
+    app.include_router(admin.router)
     app.include_router(children.router)
     app.include_router(enroll.router)
     app.include_router(devices.router)

@@ -28,6 +28,19 @@ def today_limit_sec(db: Session, child_id: int, today: date) -> int | None:
     return (base + sum(c.minutes or 0 for c in cmds if c.type == "add_minutes")) * 60
 
 
+def use_by_slot(db: Session, child_id: int, today: date) -> list[int]:
+    """Seconds of use in each half hour of today (Vietnam time). An app_stop covers the seconds before its ts."""
+    start = datetime.combine(today, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
+    out = [0] * 48
+    for ts, dur in db.execute(select(m.Event.ts, m.Event.duration_sec).where(
+            m.Event.child_id == child_id, m.Event.type == "app_stop", m.Event.duration_sec > 0,
+            m.Event.ts > start, m.Event.ts <= start + timedelta(days=1))):
+        end = (ts - start).total_seconds()
+        for i in range(max(0, int((end - dur) // 1800)), min(48, int(end // 1800) + 1)):
+            out[i] += max(0, int(min(end, (i + 1) * 1800) - max(end - dur, i * 1800)))
+    return [min(s, 1800) for s in out]
+
+
 def summary(db: Session, child_id: int, range: Literal["day", "week"], today: date) -> dict:
     first = today if range == "day" else today - timedelta(days=6)
     usage = dict(db.execute(
@@ -77,7 +90,8 @@ def summary(db: Session, child_id: int, range: Literal["day", "week"], today: da
             "top_domains": [{"subject": s, "count": c} for s, c in top_domains],
             "blocked": {"apps": blocked["blocked_app"], "domains": blocked["blocked_domain"]},
             "pending_requests": pending, "limit_today_sec": today_limit_sec(db, child_id, today),
-            "by_group": by_group, "groups_today": groups_today}
+            "by_group": by_group, "groups_today": groups_today,
+            "use_by_slot": use_by_slot(db, child_id, today)}
 
 
 def _cell(v):

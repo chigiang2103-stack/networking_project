@@ -38,5 +38,5 @@ Caddy đặt dashboard và API cùng một origin (ví dụ `https://ogk.lab`): 
 npm run typecheck
 npm run lint
 npm run build
-npx tsx lib/selfcheck.ts   # kiểm tra logic thuần: lưới lịch, tên miền, phút, giờ VN
+npx jiti lib/selfcheck.ts   # kiểm tra logic thuần: lưới lịch, tên miền, phút, giờ VN
 ```

@@ -6,12 +6,24 @@ import { toast } from "sonner"
 import { useChild } from "@/components/child-context"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { errText, send } from "@/lib/api"
 
-export function Danger({ childId, onWiped }: { childId: string; onWiped: () => void }) {
+export function Danger({
+  childId,
+  onWiped,
+}: {
+  childId: string
+  onWiped: () => void
+}) {
   const child = useChild()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState("")
@@ -21,7 +33,7 @@ export function Danger({ childId, onWiped }: { childId: string; onWiped: () => v
     setBusy(true)
     try {
       await send(`/api/children/${childId}/data`, "DELETE")
-      toast.success("Đã xóa toàn bộ dữ liệu của con")
+      toast.success("Đã xóa toàn bộ dữ liệu của bé")
       setOpen(false)
       setTyped("")
       onWiped()
@@ -35,12 +47,15 @@ export function Danger({ childId, onWiped }: { childId: string; onWiped: () => v
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Dữ liệu của con</CardTitle>
-        <CardDescription>Dữ liệu tự xóa sau 90 ngày. Bạn cũng có thể xóa ngay, kể cả dữ liệu lưu trên máy của con.</CardDescription>
+        <CardTitle>Dữ liệu của bé</CardTitle>
+        <CardDescription>
+          Dữ liệu tự xóa sau 90 ngày. Bạn cũng có thể xóa ngay, kể cả dữ liệu
+          lưu trên máy của bé.
+        </CardDescription>
       </CardHeader>
       <CardContent>
-        <Button variant="destructive" onClick={() => setOpen(true)} className="min-h-11">
-          <Trash2 aria-hidden /> Xóa toàn bộ dữ liệu của con tôi
+        <Button variant="destructive" onClick={() => setOpen(true)}>
+          <Trash2 aria-hidden /> Xóa toàn bộ dữ liệu của bé
         </Button>
         <ConfirmDialog
           open={open}
@@ -55,11 +70,15 @@ export function Danger({ childId, onWiped }: { childId: string; onWiped: () => v
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wipe-confirm">Biệt danh</Label>
-            <Input id="wipe-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" className="h-11" />
+            <Input
+              id="wipe-confirm"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+            />
           </div>
         </ConfirmDialog>
       </CardContent>
     </Card>
   )
 }
-

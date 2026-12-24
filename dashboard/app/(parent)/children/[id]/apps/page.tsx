@@ -7,7 +7,13 @@ import { ConflictBanner } from "@/components/conflict-banner"
 import { ScheduleGrid } from "@/components/schedule-grid"
 import { ErrorBox, Gate } from "@/components/states"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -20,27 +26,59 @@ import { cn } from "@/lib/utils"
 
 const GROUPS = ["education", "entertainment", "social", "game"] as const
 const DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
-const SELECT = "h-11 rounded-md border border-input bg-transparent px-3"
+const SELECT =
+  "h-10 rounded-lg border border-input bg-card px-3 text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 
-type Row = { name: string; sha256: string | null; group: string; allowed: boolean }
+type Row = {
+  name: string
+  sha256: string | null
+  group: string
+  allowed: boolean
+}
 type GroupRule = { budget: string; window: GroupWindow | null }
 
 /** Apps the parent named anywhere: in the block list or in a group (by exe name). */
 function toRows(apps: PolicyInput["apps"]): Row[] {
   const rows = new Map<string, Row>()
-  for (const a of apps.block) rows.set(a.name.toLowerCase(), { name: a.name.toLowerCase(), sha256: a.sha256, group: "", allowed: false })
+  for (const a of apps.block)
+    rows.set(a.name.toLowerCase(), {
+      name: a.name.toLowerCase(),
+      sha256: a.sha256,
+      group: "",
+      allowed: false,
+    })
   for (const [k, g] of Object.entries(apps.group_of)) {
     if (/^[0-9a-f]{64}$/.test(k)) continue // grouped by hash only: kept as is, not listed
-    rows.set(k, { ...(rows.get(k) ?? { name: k, sha256: null, allowed: true }), group: g })
+    rows.set(k, {
+      ...(rows.get(k) ?? { name: k, sha256: null, allowed: true }),
+      group: g,
+    })
   }
   return [...rows.values()]
 }
 
-function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; onSave: (e: (c: PolicyInput) => PolicyInput) => Promise<boolean> }) {
+function Editor({
+  body,
+  saving,
+  onSave,
+}: {
+  body: PolicyInput
+  saving: boolean
+  onSave: (e: (c: PolicyInput) => PolicyInput) => Promise<boolean>
+}) {
   const [weekday, setWeekday] = useState(String(body.quota.weekday_min))
   const [weekend, setWeekend] = useState(String(body.quota.weekend_min))
   const [rules, setRules] = useState<Record<string, GroupRule>>(() =>
-    Object.fromEntries(GROUPS.map((g) => [g, { budget: body.quota.groups[g] == null ? "" : String(body.quota.groups[g]), window: body.quota.windows?.[g] ?? null }])),
+    Object.fromEntries(
+      GROUPS.map((g) => [
+        g,
+        {
+          budget:
+            body.quota.groups[g] == null ? "" : String(body.quota.groups[g]),
+          window: body.quota.windows?.[g] ?? null,
+        },
+      ])
+    )
   )
   const [rows, setRows] = useState<Row[]>(() => toRows(body.apps))
   const [grid, setGrid] = useState<Grid>(() => stringsToGrid(body.schedule))
@@ -49,15 +87,19 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
   const [group, setGroup] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
-  const setRule = (g: string, r: Partial<GroupRule>) => setRules({ ...rules, [g]: { ...rules[g], ...r } })
-  const setRow = (i: number, r: Partial<Row>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)))
+  const setRule = (g: string, r: Partial<GroupRule>) =>
+    setRules({ ...rules, [g]: { ...rules[g], ...r } })
+  const setRow = (i: number, r: Partial<Row>) =>
+    setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)))
 
   function add() {
     const n = name.trim().toLowerCase() // the computer matches exe names in lower case
     const h = hash.trim().toLowerCase()
-    if (!n || n.length > 128) return setErr("Nhập tên tệp ứng dụng, ví dụ: game.exe")
+    if (!n || n.length > 128)
+      return setErr("Nhập tên tệp ứng dụng, ví dụ: game.exe")
     if (h && !isSha256(h)) return setErr("SHA-256 gồm đúng 64 ký tự 0-9, a-f")
-    if (rows.some((r) => r.name === n)) return setErr("Ứng dụng này đã có trong danh sách")
+    if (rows.some((r) => r.name === n))
+      return setErr("Ứng dụng này đã có trong danh sách")
     setRows([...rows, { name: n, sha256: h || null, group, allowed: true }])
     setName("")
     setHash("")
@@ -66,10 +108,25 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    const nums = [weekday, weekend, ...GROUPS.map((g) => rules[g].budget).filter((v) => v !== "")].map(Number)
-    if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 1440)) return setErr("Số phút phải từ 0 đến 1440")
-    const bad = GROUPS.find((g) => rules[g].window && !(rules[g].window!.start < rules[g].window!.end && rules[g].window!.days.includes("1")))
-    if (bad) return setErr(`Khung giờ của nhóm ${GROUP_LABEL[bad]}: chọn ít nhất một ngày và giờ bắt đầu trước giờ kết thúc`)
+    const nums = [
+      weekday,
+      weekend,
+      ...GROUPS.map((g) => rules[g].budget).filter((v) => v !== ""),
+    ].map(Number)
+    if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 1440))
+      return setErr("Số phút phải từ 0 đến 1440")
+    const bad = GROUPS.find(
+      (g) =>
+        rules[g].window &&
+        !(
+          rules[g].window!.start < rules[g].window!.end &&
+          rules[g].window!.days.includes("1")
+        )
+    )
+    if (bad)
+      return setErr(
+        `Khung giờ của nhóm ${GROUP_LABEL[bad]}: chọn ít nhất một ngày và giờ bắt đầu trước giờ kết thúc`
+      )
     setErr(null)
     void onSave((cur) => {
       const groups: Record<string, number | null> = { ...cur.quota.groups }
@@ -79,35 +136,71 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
         else groups[g] = Number(rules[g].budget)
         if (rules[g].window) windows[g] = rules[g].window!
       }
-      const byHash = Object.fromEntries(Object.entries(cur.apps.group_of).filter(([k]) => /^[0-9a-f]{64}$/.test(k)))
+      const byHash = Object.fromEntries(
+        Object.entries(cur.apps.group_of).filter(([k]) =>
+          /^[0-9a-f]{64}$/.test(k)
+        )
+      )
       return {
         ...cur,
-        quota: { weekday_min: Number(weekday), weekend_min: Number(weekend), groups, windows },
+        quota: {
+          weekday_min: Number(weekday),
+          weekend_min: Number(weekend),
+          groups,
+          windows,
+        },
         schedule: gridToStrings(grid),
         apps: {
           ...cur.apps,
-          block: rows.filter((r) => !r.allowed).map((r) => ({ name: r.name, sha256: r.sha256 })),
-          group_of: { ...byHash, ...Object.fromEntries(rows.filter((r) => r.group).map((r) => [r.name, r.group])) },
+          block: rows
+            .filter((r) => !r.allowed)
+            .map((r) => ({ name: r.name, sha256: r.sha256 })),
+          group_of: {
+            ...byHash,
+            ...Object.fromEntries(
+              rows.filter((r) => r.group).map((r) => [r.name, r.group])
+            ),
+          },
         },
       }
     })
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form onSubmit={submit} className="flex flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Hạn mức mỗi ngày</CardTitle>
-          <CardDescription>Tổng số phút bé được dùng máy trong một ngày.</CardDescription>
+          <CardDescription>
+            Tổng số phút bé được dùng máy trong một ngày.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wd">Ngày thường (phút)</Label>
-            <Input id="wd" type="number" inputMode="numeric" min={0} max={1440} required value={weekday} onChange={(e) => setWeekday(e.target.value)} className="h-11" />
+            <Input
+              id="wd"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1440}
+              required
+              value={weekday}
+              onChange={(e) => setWeekday(e.target.value)}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="we">Cuối tuần (phút)</Label>
-            <Input id="we" type="number" inputMode="numeric" min={0} max={1440} required value={weekend} onChange={(e) => setWeekend(e.target.value)} className="h-11" />
+            <Input
+              id="we"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1440}
+              required
+              value={weekend}
+              onChange={(e) => setWeekend(e.target.value)}
+            />
           </div>
         </CardContent>
       </Card>
@@ -115,30 +208,62 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
       <Card>
         <CardHeader>
           <CardTitle>Nhóm và khung giờ</CardTitle>
-          <CardDescription>Áp cho ứng dụng thuộc nhóm và cho trang web nhóm đó ở mức &quot;Hạn chế&quot;. Ngoài khung giờ hoặc hết số phút, máy đóng ứng dụng và báo cho bé lý do.</CardDescription>
+          <CardDescription>
+            Áp dụng cho ứng dụng trong nhóm, và cho trang web của nhóm đó khi
+            đặt ở mức &quot;Hạn chế&quot;. Ngoài khung giờ hoặc hết phút, máy
+            đóng ứng dụng và cho bé biết lý do.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col divide-y">
           {GROUPS.map((g) => {
             const r = rules[g]
             return (
-              <fieldset key={g} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+              <fieldset
+                key={g}
+                className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0"
+              >
                 <legend className="sr-only">{GROUP_LABEL[g]}</legend>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-base font-semibold" aria-hidden>
+                  <p className="text-sm font-semibold" aria-hidden>
                     {GROUP_LABEL[g]}
                   </p>
                   <div className="flex items-center gap-3">
-                    <Label htmlFor={`b-${g}`} className="text-muted-foreground">Tối đa (phút/ngày)</Label>
-                    <Input id={`b-${g}`} type="number" inputMode="numeric" min={0} max={1440} placeholder="Không giới hạn" value={r.budget} onChange={(e) => setRule(g, { budget: e.target.value })} className="h-11 w-40" />
+                    <Label htmlFor={`b-${g}`} className="text-muted-foreground">
+                      Tối đa (phút/ngày)
+                    </Label>
+                    <Input
+                      id={`b-${g}`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={1440}
+                      placeholder="Không giới hạn"
+                      value={r.budget}
+                      onChange={(e) => setRule(g, { budget: e.target.value })}
+                      className="w-40"
+                    />
                   </div>
                 </div>
-                <label className="flex min-h-11 items-center gap-3">
-                  <Switch checked={!!r.window} onCheckedChange={(on) => setRule(g, { window: on ? { days: "1111111", start: "06:00", end: "21:00" } : null })} />
+                <label className="flex min-h-8 items-center gap-3 self-start text-sm">
+                  <Switch
+                    checked={!!r.window}
+                    onCheckedChange={(on) =>
+                      setRule(g, {
+                        window: on
+                          ? { days: "1111111", start: "06:00", end: "21:00" }
+                          : null,
+                      })
+                    }
+                  />
                   Chỉ dùng trong khung giờ
                 </label>
                 {r.window && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <div role="group" aria-label={`Ngày của nhóm ${GROUP_LABEL[g]}`} className="flex gap-1">
+                    <div
+                      role="group"
+                      aria-label={`Ngày của nhóm ${GROUP_LABEL[g]}`}
+                      className="flex gap-1"
+                    >
                       {DAYS.map((d, i) => {
                         const on = r.window!.days[i] === "1"
                         return (
@@ -146,8 +271,23 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                             key={d}
                             type="button"
                             aria-pressed={on}
-                            onClick={() => setRule(g, { window: { ...r.window!, days: r.window!.days.slice(0, i) + (on ? "0" : "1") + r.window!.days.slice(i + 1) } })}
-                            className={cn("size-11 rounded-full text-sm font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+                            onClick={() =>
+                              setRule(g, {
+                                window: {
+                                  ...r.window!,
+                                  days:
+                                    r.window!.days.slice(0, i) +
+                                    (on ? "0" : "1") +
+                                    r.window!.days.slice(i + 1),
+                                },
+                              })
+                            }
+                            className={cn(
+                              "size-10 rounded-lg text-sm font-medium transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                              on
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-muted-foreground"
+                            )}
                           >
                             {d}
                           </button>
@@ -157,12 +297,32 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                     <Label htmlFor={`s-${g}`} className="sr-only">
                       Từ
                     </Label>
-                    <Input id={`s-${g}`} type="time" value={r.window.start} onChange={(e) => setRule(g, { window: { ...r.window!, start: e.target.value } })} className="h-11 w-32" />
+                    <Input
+                      id={`s-${g}`}
+                      type="time"
+                      value={r.window.start}
+                      onChange={(e) =>
+                        setRule(g, {
+                          window: { ...r.window!, start: e.target.value },
+                        })
+                      }
+                      className="w-32"
+                    />
                     <span aria-hidden>–</span>
                     <Label htmlFor={`e-${g}`} className="sr-only">
                       Đến
                     </Label>
-                    <Input id={`e-${g}`} type="time" value={r.window.end} onChange={(e) => setRule(g, { window: { ...r.window!, end: e.target.value } })} className="h-11 w-32" />
+                    <Input
+                      id={`e-${g}`}
+                      type="time"
+                      value={r.window.end}
+                      onChange={(e) =>
+                        setRule(g, {
+                          window: { ...r.window!, end: e.target.value },
+                        })
+                      }
+                      className="w-32"
+                    />
                   </div>
                 )}
               </fieldset>
@@ -174,32 +334,67 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
       <Card>
         <CardHeader>
           <CardTitle>Ứng dụng</CardTitle>
-          <CardDescription>Ứng dụng được nhận theo tên tệp; thêm mã SHA-256 để nhận đúng dù bị đổi tên. Tắt công tắc là chặn ứng dụng.</CardDescription>
+          <CardDescription>
+            Máy nhận ra ứng dụng qua tên tệp. Thêm mã SHA-256 nếu lo bé đổi tên
+            tệp. Tắt công tắc để chặn.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Chưa có ứng dụng nào. Thêm ở dưới để xếp nhóm hoặc chặn.</p>
+            <p className="text-sm text-muted-foreground">
+              Chưa có ứng dụng nào. Thêm ở dưới để xếp nhóm hoặc chặn.
+            </p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="divide-y border-y">
               {rows.map((r, i) => {
-                const rule = r.group ? [rules[r.group]?.window ? windowText(rules[r.group].window!) : null, rules[r.group]?.budget ? `tối đa ${rules[r.group].budget} phút/ngày` : null].filter(Boolean).join(", ") : ""
+                const rule = r.group
+                  ? [
+                      rules[r.group]?.window
+                        ? windowText(rules[r.group].window!)
+                        : null,
+                      rules[r.group]?.budget
+                        ? `tối đa ${rules[r.group].budget} phút/ngày`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")
+                  : ""
                 return (
-                  <li key={r.name} className="flex flex-wrap items-center gap-3 rounded-xl border p-3">
+                  <li
+                    key={r.name}
+                    className="flex flex-wrap items-center gap-3 py-3"
+                  >
                     <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2 font-medium break-all">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium break-all">
                         {r.name}
                         {r.sha256 && (
-                          <span title={r.sha256} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold">
-                            <BadgeCheck className="size-3.5" aria-hidden /> SHA-256
+                          <span
+                            title={r.sha256}
+                            className="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
+                          >
+                            <BadgeCheck className="size-3.5" aria-hidden />{" "}
+                            SHA-256
                           </span>
                         )}
                       </span>
-                      <span className="block text-sm text-muted-foreground">{!r.allowed ? "Đang chặn" : rule || (r.group ? "Không giới hạn riêng" : "Không thuộc nhóm nào")}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {!r.allowed
+                          ? "Đang chặn"
+                          : rule ||
+                            (r.group
+                              ? "Không giới hạn riêng"
+                              : "Không thuộc nhóm nào")}
+                      </span>
                     </span>
                     <label className="sr-only" htmlFor={`g-${i}`}>
                       Nhóm của {r.name}
                     </label>
-                    <select id={`g-${i}`} value={r.group} onChange={(e) => setRow(i, { group: e.target.value })} className={SELECT}>
+                    <select
+                      id={`g-${i}`}
+                      value={r.group}
+                      onChange={(e) => setRow(i, { group: e.target.value })}
+                      className={SELECT}
+                    >
                       <option value="">Không nhóm</option>
                       {GROUPS.map((g) => (
                         <option key={g} value={g}>
@@ -207,8 +402,18 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                         </option>
                       ))}
                     </select>
-                    <Switch checked={r.allowed} onCheckedChange={(on) => setRow(i, { allowed: on })} aria-label={`${r.allowed ? "Đang cho phép" : "Đang chặn"} ${r.name}`} />
-                    <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={`Bỏ ${r.name} khỏi danh sách`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                    <Switch
+                      checked={r.allowed}
+                      onCheckedChange={(on) => setRow(i, { allowed: on })}
+                      aria-label={`${r.allowed ? "Đang cho phép" : "Đang chặn"} ${r.name}`}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Bỏ ${r.name} khỏi danh sách`}
+                      onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                    >
                       <X aria-hidden />
                     </Button>
                   </li>
@@ -219,15 +424,30 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="app-name">Tên tệp</Label>
-              <Input id="app-name" value={name} placeholder="game.exe" onChange={(e) => setName(e.target.value)} className="h-11" />
+              <Input
+                id="app-name"
+                value={name}
+                placeholder="game.exe"
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="app-hash">SHA-256 (không bắt buộc)</Label>
-              <Input id="app-hash" value={hash} onChange={(e) => setHash(e.target.value)} className="h-11 font-mono" />
+              <Input
+                id="app-hash"
+                value={hash}
+                onChange={(e) => setHash(e.target.value)}
+                className="font-mono"
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="app-group">Nhóm</Label>
-              <select id="app-group" value={group} onChange={(e) => setGroup(e.target.value)} className={SELECT}>
+              <select
+                id="app-group"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                className={SELECT}
+              >
                 <option value="">Không nhóm</option>
                 {GROUPS.map((g) => (
                   <option key={g} value={g}>
@@ -236,7 +456,7 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
                 ))}
               </select>
             </div>
-            <Button type="button" variant="outline" onClick={add} className="min-h-11">
+            <Button type="button" variant="outline" onClick={add}>
               <Plus aria-hidden /> Thêm
             </Button>
           </div>
@@ -246,7 +466,10 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
       <Card>
         <CardHeader>
           <CardTitle>Giờ được dùng máy trong tuần</CardTitle>
-          <CardDescription>Giờ Việt Nam. Ô sáng màu là nửa giờ bé được dùng máy.</CardDescription>
+          <CardDescription>
+            Mỗi ô là 30 phút. Ô xanh là giờ bé được dùng máy, giống dải giờ ở
+            trang Tổng quan.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <ScheduleGrid grid={grid} onChange={setGrid} />
@@ -254,12 +477,12 @@ function Editor({ body, saving, onSave }: { body: PolicyInput; saving: boolean; 
       </Card>
 
       {err && (
-        <p role="alert" className="font-medium text-destructive">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {err}
         </p>
       )}
-      <div className="sticky -bottom-7 -mx-6 -mb-7 border-t bg-[rgb(var(--glass-rgb))] px-6 py-3">
-        <Button type="submit" disabled={saving} className="min-h-11">
+      <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+        <Button type="submit" disabled={saving}>
           {saving ? "Đang lưu…" : "Lưu thay đổi"}
         </Button>
       </div>
@@ -274,7 +497,16 @@ export default function AppsPage() {
     <div className="flex flex-col gap-4">
       {p.conflict && <ConflictBanner onReload={p.reload} />}
       {p.error && p.data && <ErrorBox message={p.error} onRetry={p.reload} />}
-      <Gate state={p}>{(pol) => <Editor key={pol.version} body={pol.body} saving={p.saving} onSave={p.save} />}</Gate>
+      <Gate state={p}>
+        {(pol) => (
+          <Editor
+            key={pol.version}
+            body={pol.body}
+            saving={p.saving}
+            onSave={p.save}
+          />
+        )}
+      </Gate>
     </div>
   )
 }

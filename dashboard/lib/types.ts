@@ -71,6 +71,7 @@ export interface Report {
   limit_today_sec: number | null
   by_group: { group: string; sec: number; pct: number }[]
   groups_today: Record<string, number>
+  use_by_slot: number[] // seconds used in each half hour of today
 }
 
 export interface KidRequest {
@@ -107,6 +108,7 @@ export interface KidMe {
   quota_groups: Record<string, number | null>
   windows: Record<string, GroupWindow>
   groups_today: Record<string, number>
+  use_by_slot: number[]
   consent_at: string | null
   used_sec: number
   limit_sec: number | null

@@ -17,11 +17,16 @@ function Entry() {
     used.current = token
     send("/api/kid/session", "POST", { token }).then(
       () => router.replace("/kid"),
-      () => setExpired(true),
+      () => setExpired(true)
     )
   }, [token, router])
 
-  if (expired) return <div className="relative z-10 mx-auto max-w-md p-6 pt-28"><Reopen /></div>
+  if (expired)
+    return (
+      <div className="relative z-10 mx-auto max-w-md p-6 pt-28">
+        <Reopen />
+      </div>
+    )
   return null
 }
 

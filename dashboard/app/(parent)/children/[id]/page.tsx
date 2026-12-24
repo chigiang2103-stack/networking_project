@@ -1,4 +1,4 @@
-/** The overview lives in the layout (hero, weekly strip, rail) so drawers open over it. */
+/** The overview is drawn by the layout (it already loads everything the shell needs). */
 export default function OverviewPage() {
   return null
 }

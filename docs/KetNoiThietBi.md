@@ -71,7 +71,7 @@ Ví dụ dùng IP máy chủ `192.168.1.10`. Lệnh đầy đủ nằm ở [`REA
    ```
 4. Sinh khóa vào `server/.env`, đồng thời kiểm tra có dòng `OGK_ORIGIN=https://ogk.lab`. Nếu dòng này còn là `http://localhost:3000`, trang mở qua `ogk.lab` sẽ từ chối mọi thao tác ghi, kể cả trên màn hình của trẻ.
 5. Chạy API: `server/run.sh`.
-6. Nạp tài khoản phụ huynh bằng `server/seed.py`. **Không** thêm `--demo-data`, vì tùy chọn này tạo dữ liệu hoạt động bịa.
+6. Tạo tài khoản bằng `server/seed.py` và ghi lại hai mật khẩu ngẫu nhiên, vì chúng chỉ in một lần. **Không** thêm `--demo-data`, vì tùy chọn này dùng mật khẩu công khai trong README và tạo dữ liệu hoạt động bịa.
 7. Chạy dashboard bản build và chạy Caddy.
 8. Trên máy dùng để quản lý: thêm `192.168.1.10 ogk.lab` vào file hosts và tin cậy `certs/ca.pem`.
 9. Mở `https://ogk.lab`. Chỉ đi tiếp khi không có cảnh báo chứng chỉ và đăng nhập được.
@@ -149,7 +149,9 @@ Lệnh gửi khi máy đang tắt:
 | Máy chủ phải bật trong lúc sử dụng | Tắt máy chủ thì agent vẫn áp luật đã lưu, nhưng không nhận lệnh mới |
 | Máy con ra khỏi LAN là offline | Không điều khiển từ xa được cho tới khi về lại LAN |
 | Đổi mạng khi service đang chạy | Có thể mất phân giải tên miền cho tới khi khởi động lại service; hợp với máy bàn hoặc máy ảo |
-| Chưa có đăng ký và đổi mật khẩu | Chỉ dùng tài khoản do `seed.py` tạo, trong mạng thử nghiệm |
+| Không tự đăng ký được tài khoản | Tài khoản quản trị tạo tài khoản phụ huynh; phụ huynh tự đổi mật khẩu ở trang chủ. Quên mật khẩu thì chạy `seed.py --new-passwords` trên máy chủ (chỉ cho hai tài khoản do seed tạo) |
+| Hai máy của một bé dùng chung hạn mức qua máy chủ | Số liệu trễ tối đa khoảng 60 giây; máy mất mạng chỉ biết số cuối cùng nhận được, nên bé có thể dùng dư |
+| Nâng cấp phiên bản | Cập nhật máy chủ trước, máy con sau: máy chủ cũ từ chối trạng thái `paused` của agent mới |
 | Chứng chỉ máy chủ hạn 365 ngày, CA hạn 730 ngày | Tạo lại sẽ đổi SPKI; đủ cho thời gian đồ án |
 | Truy cập bằng địa chỉ IP trực tiếp | Không bị lọc, do lọc ở tầng DNS |
 

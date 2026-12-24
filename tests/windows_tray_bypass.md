@@ -7,7 +7,7 @@
 | Mức đề xuất | **Cao**. [`docs/THREATMODEL.md`](../docs/THREATMODEL.md) dòng 7 đang xếp "Thấp" |
 | Ai làm được | Trẻ, với tài khoản **Standard User**, không cần quyền quản trị |
 | Hậu quả | Không đếm giờ, không khóa máy (kể cả lệnh khóa của phụ huynh), không chặn ứng dụng, không lọc web |
-| Dấu hiệu phía phụ huynh | Chỉ một dòng "Thiếu biểu tượng khay hệ thống" trong Nhật ký thay đổi |
+| Dấu hiệu phía phụ huynh | Cảnh báo đỏ "OGK đang tạm ngưng" ở trang chủ và mọi trang của bé (hướng 4, đã làm 24/12/2026), cùng một dòng trong Nhật ký thay đổi. Kiểm soát vẫn ngưng: hướng 1 đến 3 chưa làm |
 | Tình trạng | Cách A đã tái hiện trên **bộ giả lập** (macOS). Cách B và C mới **suy ra từ đọc code**. Chưa cách nào được thử trên Windows thật |
 
 > Chỉ thử trên máy hoặc máy ảo của bạn, nơi bạn đã cài OGK để kiểm thử.
@@ -125,8 +125,8 @@ Làm lại N1–N4 trong lúc cách thử đang có hiệu lực.
 | K4 | Dùng máy 5 phút, xem dashboard | Thời gian đã dùng **không tăng** | [ ] | [ ] | [ ] |
 | K5 | Phụ huynh bấm **Khóa ngay** | Máy **không khóa** | [ ] | [ ] | [ ] |
 | K6 | Dashboard → trạng thái máy | Vẫn hiện online | [ ] | [ ] | [ ] |
-| K7 | Dashboard → Nhật ký thay đổi (đợi tối đa 60 giây) | Có "Thiếu biểu tượng khay hệ thống" | [ ] | [ ] | [ ] |
-| K8 | Trang tổng quan có cảnh báo rõ cho phụ huynh không | Không có cảnh báo | [ ] | [ ] | [ ] |
+| K7 | Dashboard → Nhật ký thay đổi (đợi tối đa 60 giây) | Có "Tạm ngưng kiểm soát vì không giữ được biểu tượng OGK" | [ ] | [ ] | [ ] |
+| K8 | Trang tổng quan có cảnh báo rõ cho phụ huynh không (đợi tối đa 90 giây) | Có cảnh báo đỏ "OGK đang tạm ngưng trên …"; tự mất khi biểu tượng chạy ổn lại | [ ] | [ ] | [ ] |
 
 > **Lưu ý về K5:** máy vẫn nhận lệnh khóa và ghi nhớ nó. Khi tray chạy lại, phiên của trẻ sẽ **bị khóa ngay**. Hãy bấm **Mở khóa** trên dashboard trước khi khôi phục.
 
@@ -168,7 +168,7 @@ Chỉ phân biệt "bị tắt" với "không khởi động được" là **ch�
 | 1 | Chạy tray với cờ `-E -s` để bỏ qua biến môi trường Python và thư viện riêng của người dùng | B |
 | 2 | Không để một mutex có sẵn đủ làm tray bỏ cuộc: kiểm tra có đúng một tiến trình tray thật đang chạy | C |
 | 3 | Khi không giữ được tray: cảnh báo, rồi khóa phiên bằng màn hình khóa của Windows thay vì ngừng kiểm soát. Trẻ vẫn thấy rõ chuyện gì xảy ra | A, B, C |
-| 4 | Hiện cảnh báo trên trang tổng quan của phụ huynh khi máy mất tray | Phát hiện sớm |
+| 4 | Hiện cảnh báo trên trang tổng quan của phụ huynh khi máy mất tray (**đã làm**) | Phát hiện sớm |
 
 Hướng 3 đổi hành vi trong thiết kế (mục 3.7) và có rủi ro khóa máy oan khi tray hỏng do lỗi phần mềm. Vì vậy cần quyết định trước khi sửa, và cần giữ cách thoát cho phụ huynh (tài khoản quản trị không bị kiểm soát). Khi sửa, cập nhật thiết kế, [`docs/THREATMODEL.md`](../docs/THREATMODEL.md) và thêm test.
 

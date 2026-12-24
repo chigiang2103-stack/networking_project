@@ -51,7 +51,7 @@ OGK_ORIGIN=http://localhost:3000 server/run.sh                                  
 (cd dashboard && npm install && npm run dev)                                                    # giao diện, cổng 3000
 ```
 
-Mở `http://localhost:3000` bằng **Chrome hoặc Firefox** (Safari không lưu cookie `Secure` qua http), đăng nhập bằng tài khoản demo ở mục dưới. `--demo-data` thêm một "Máy demo" và một tuần hoạt động **bịa** để các trang báo cáo, yêu cầu có nội dung; đây không phải số đo, không dùng cho báo cáo. Xóa bằng nút "Xóa toàn bộ dữ liệu của con tôi" hoặc xóa `server/ogk.db*`.
+Mở `http://localhost:3000` bằng **Chrome hoặc Firefox** (Safari không lưu cookie `Secure` qua http), đăng nhập bằng tài khoản ở [mục Tài khoản](#tài-khoản). `--demo-data` thêm một "Máy demo" và một tuần hoạt động **bịa** để các trang báo cáo, yêu cầu có nội dung; đây không phải số đo, không dùng cho báo cáo. Xóa bằng nút "Xóa toàn bộ dữ liệu của con tôi" hoặc xóa `server/ogk.db*`.
 
 ## Cài máy chủ (khoảng 10 phút)
 
@@ -77,7 +77,7 @@ Chạy từ gốc repo. Đổi `192.168.1.10` thành IP LAN của máy chủ.
    ```bash
    server/run.sh
    ```
-5. Ở cửa sổ khác, nạp dữ liệu demo. Lệnh in tài khoản demo và **mã ghép đôi** (hạn 10 phút; chạy lại để lấy mã mới):
+5. Ở cửa sổ khác, tạo tài khoản. Lệnh in hai mật khẩu ngẫu nhiên, **chỉ in một lần nên hãy ghi lại**, và **mã ghép đôi** (hạn 10 phút; chạy lại để lấy mã mới, mật khẩu giữ nguyên):
    ```bash
    (cd server && set -a && . ./.env && set +a && ../.venv/bin/python seed.py)
    ```
@@ -110,22 +110,22 @@ Chi tiết và xử lý sự cố: [`agent/README.md`](agent/README.md).
    ```
 4. Kiểm tra nhanh: `nslookup example.com` báo máy chủ `127.0.0.1`; đăng nhập tài khoản của con thấy biểu tượng OGK ở khay; dashboard hiện thiết bị trực tuyến.
 
-## Tài khoản demo
+## Tài khoản
 
-Do `server/seed.py` tạo:
+Do `server/seed.py` tạo. Mật khẩu trong bảng là công khai, chỉ dùng khi xem nhanh với `--demo-data`; chạy không có tùy chọn này thì mỗi tài khoản nhận một mật khẩu ngẫu nhiên.
 
-| Vai trò | Email | Mật khẩu |
+| Vai trò | Email | Mật khẩu khi có `--demo-data` |
 |---|---|---|
 | Phụ huynh | `demo@ogk.lab` | `Demo-OGK-2026` |
 | Quản trị (tạo tài khoản phụ huynh, không xem được dữ liệu của trẻ) | `admin@ogk.lab` | `Admin-OGK-2026` |
 
-Đăng nhập rồi đổi cả hai mật khẩu nếu máy chủ nằm ngoài mạng thử nghiệm. Seed cũng tạo một con tên "An" và nạp `data/categories.csv`.
+Quên mật khẩu, hoặc máy chủ cũ còn dùng mật khẩu trong bảng: chạy `seed.py --new-passwords` để nhận hai mật khẩu mới (mọi phiên đang đăng nhập bị đăng xuất). Seed cũng tạo một con tên "An" và nạp `data/categories.csv`.
 
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 397 passed trong khoảng 25 giây (macOS, Python 3.14)
-.venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 9 kịch bản
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 414 passed trong khoảng 25 giây (macOS, Python 3.14)
+.venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 10 kịch bản
 ```
 
 - Kiểm thử tay trên VM Windows: [`tests/windows_manual.md`](tests/windows_manual.md).
@@ -139,10 +139,10 @@ Do `server/seed.py` tạo:
 
 ## Tình trạng kiểm chứng (trung thực)
 
-Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 379 test):
+Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 414 test):
 - Server: xác thực, chính sách có chữ ký, ghép đôi, heartbeat, sự kiện, lệnh khẩn, yêu cầu của con, báo cáo, xóa dữ liệu.
 - Logic agent: `ogk_core` (chính sách, lịch, quota, luật tên miền/ứng dụng), `service` (bộ ép luật, DNS proxy, đồng bộ, WebSocket, netguard, Local API) với bộ giả lập Windows (`FakeWinAdapter`).
-- Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị. Chạy trên TLS thật với ghim SPKI.
+- Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị, hai máy của một bé dùng chung hạn mức. Chạy trên TLS thật với ghim SPKI.
 - Giao diện dashboard được kiểm bằng `npm run typecheck`, `npm run lint`, `npm run build`; chưa có kiểm thử giao diện tự động.
 
 **Chưa được chạy trên Windows thật tính đến thời điểm viết:** bọc Windows Service (`agent/service/win_service.py`), `RealWinAdapter` (phiên, tiến trình, DNS, tường lửa, ACL, DPAPI, policy trình duyệt), tray (`agent/tray`), `install.ps1` và `uninstall.ps1`. Caddy cũng chưa được chạy với `deploy/Caddyfile` trong quá trình phát triển. Cần làm theo [`tests/windows_manual.md`](tests/windows_manual.md) trên VM Windows 11 và ghi kết quả trước khi coi các phần này là đã kiểm chứng.

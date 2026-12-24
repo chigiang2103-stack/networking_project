@@ -79,7 +79,7 @@ networking_project/
 │   │   ├── ws/hub.py           # WebSocket hub theo device_id (cùng tiến trình)
 │   │   └── jobs/retention.py   # xóa dữ liệu > 90 ngày, chạy hằng ngày
 │   ├── migrations/             # Alembic
-│   ├── seed.py                 # tài khoản demo + categories
+│   ├── seed.py                 # tài khoản (mật khẩu ngẫu nhiên; công khai khi --demo-data) + categories
 │   └── requirements.txt
 ├── dashboard/                  # Next.js 16 + React 19 + shadcn (base-nova) + Tailwind 4
 │   └── app/
@@ -137,7 +137,7 @@ parent 1 ──< child 1 ──< device
 | `session` | id_hash PK, parent_id, csrf_token, ip, expires_at | 12 giờ; logout xóa dòng |
 | `child` | id, parent_id, nickname_enc, birth_year, created_at, consent_at | Chỉ năm sinh; nickname AES-GCM; `consent_at` = lần đầu trẻ bấm "Em đã hiểu và đồng ý" (NĐ 13/2023, migration 0002) |
 | `daily_usage` | (device_id, day) PK, child_id, used_sec | Cập nhật từ heartbeat; nguồn cho biểu đồ thời lượng ngày/tuần |
-| `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, pending_jti, revoked_at, last_seen, applied_version, clock_skew_sec | |
+| `device` | id, child_id, name, fingerprint_hash, refresh_hash, prev_refresh_hash, pending_jti, revoked_at, last_seen, applied_version, clock_skew_sec, paused | `paused` = agent đang tạm dừng kiểm soát (4.3), migration 0005 |
 | `enroll_code` | code_hash, child_id, created_by, expires_at (+10'), used_at, guardian_confirmed | Điểm ghi nhận đồng ý (NĐ 13/2023) |
 | `policy` | id, child_id, version, body_json, signature, created_by, created_at | UNIQUE(child_id, version) |
 | `event` | id, idem_key UNIQUE, ts, device_id, child_id, type, subject, duration_sec, policy_id | Đúng lược đồ đề bài + idem_key |
@@ -147,7 +147,7 @@ parent 1 ──< child 1 ──< device
 | `category` | domain PK, category | nạp từ CSV |
 | `app_signature` | sha256 PK, name, category | |
 
-`event.type` ∈ {app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted} — **không mở rộng**. Các tình huống khác (clock_tamper, policy_fallback, uninstall, tray_missing, safe_mode_boot, dns_reset) ghi vào `audit_log`.
+`event.type` ∈ {app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted} — **không mở rộng**. Các tình huống khác (clock_tamper, policy_fallback, uninstall, uninstall_denied, tray_missing, safe_mode_boot, dns_reset) ghi vào `audit_log`.
 
 ### 2.2 Nội dung chính sách (được ký)
 
@@ -202,13 +202,13 @@ Chữ ký tính trên JSON chuẩn hóa (`sort_keys=True, separators=(",", ":")`
 
 | Endpoint | Request | Response |
 |---|---|---|
-| `POST /api/device/heartbeat` | policy_version, day, used_today_sec, state, wall_time, queue_len | latest_version, server_time, commands[], replies[] |
+| `POST /api/device/heartbeat` | policy_version, day, used_today_sec, state, wall_time, queue_len | latest_version, server_time, commands[], replies[], elsewhere{used_sec, groups_sec, bonus_min, no_limit} (hôm nay, trên các máy khác của trẻ) |
 | `POST /api/device/kid-link` | — | {url} — link `/kid?t=<token một lần, 5 phút>` |
 | `GET /api/device/policy` | — | {body, signature} |
 | `POST /api/device/events` | events[≤100] (có idem_key) | {accepted, duplicates} — `INSERT OR IGNORE` |
 | `POST /api/device/requests` | type, subject, minutes | {id} |
 | `POST /api/device/audit` | action, detail | — |
-| `POST /api/device/uninstall` | parent_password | {ok} → ghi audit `uninstall` |
+| `POST /api/device/uninstall` | parent_password | {ok} → ghi audit `uninstall`; sai → audit `uninstall_denied`, 5 lần trong 15 phút thì 423, không khóa đăng nhập của phụ huynh |
 
 **Chấp nhận chính sách** khi: chữ ký hợp lệ ∧ `child_id` khớp ∧ `version` > bản đang giữ. Sai → giữ bản cũ + audit.
 
@@ -261,7 +261,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 | `GET /kid-link` | token mở trang `/kid` |
 | `POST /uninstall` | chuyển mật khẩu phụ huynh tới server |
 
-**Giám sát tray (NT1):** tray bị kill → service chạy lại ngay. Tray không khởi động được 3 lần liên tiếp → service **tạm dừng kiểm soát**, audit `tray_missing`, báo phụ huynh. Agent không bao giờ kiểm soát khi trẻ không nhìn thấy biểu tượng.
+**Giám sát tray (NT1):** tray bị kill → service chạy lại ngay. Tray không khởi động được 3 lần liên tiếp → service **tạm dừng kiểm soát**, audit `tray_missing`, heartbeat gửi `state = paused`, dashboard hiện cảnh báo đỏ cho phụ huynh. Agent không bao giờ kiểm soát khi trẻ không nhìn thấy biểu tượng.
 
 ---
 
@@ -305,6 +305,7 @@ Header `X-OGK-Local` = nội dung `ProgramData\OGK\tray.token` (ACL: SYSTEM + ng
 - Còn 10/5/1 phút → `quota_warning` + toast. Về 0 → overlay tkinter đếm ngược 60s → `WTSDisconnectSession` → event `locked`. Đăng nhập lại khi còn bị khóa → ngắt lại trong 1–2s.
 - Lịch 7×48: ngoài khung cho phép → ngắt phiên trong ≤ 5s.
 - Lệnh `add_minutes` → cộng vào quota hôm nay, event `override_granted`.
+- **Hạn mức tính theo trẻ, không theo máy:** mỗi heartbeat mang về số giây, phút cộng thêm và lệnh bỏ hạn mức hôm nay của các máy khác; máy trừ chúng vào hạn mức của mình. Trễ tối đa một heartbeat (60s); máy offline dùng số cuối cùng đã nhận.
 - **NT6:** dùng màn hình khóa của Windows (không thay thế) → cuộc gọi khẩn cấp và trợ năng của OS luôn khả dụng.
 
 ### 4.4 Chính sách hết hạn (D5)

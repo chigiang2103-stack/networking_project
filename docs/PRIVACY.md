@@ -50,6 +50,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `device.last_seen` | Lần heartbeat gần nhất, hiển thị online/offline | Như trên | PH |
 | `device.applied_version` | Phiên bản chính sách agent đã áp dụng | Như trên | PH |
 | `device.clock_skew_sec` | Độ lệch đồng hồ máy so với giờ tin cậy; bằng chứng chỉnh giờ (ngưỡng 120s) | Như trên | PH, Hệ thống |
+| `device.paused` | Agent đang tạm dừng kiểm soát vì không giữ được biểu tượng ở khay; để cảnh báo phụ huynh | Như trên | PH |
 | `enroll_code.code_hash` | Băm mã ghép đôi 8 ký tự (hạn 10 phút) | Spec chưa quy định xóa; mã hết hạn sau 10 phút | Hệ thống |
 | `enroll_code.child_id` | Mã dành cho trẻ nào | Như trên | Hệ thống |
 | `enroll_code.created_by` | PH tạo mã | Như trên | Hệ thống |
@@ -89,7 +90,7 @@ Thời hạn "90 ngày" = job `server/app/jobs/retention.py` chạy hằng ngày
 | `audit_log.ts` | Thời điểm thay đổi | 90 ngày | PH, Trẻ (NT5) |
 | `audit_log.actor` | `parent:<id>`/`device:<id>`/`system` — ai làm | 90 ngày | PH, Trẻ |
 | `audit_log.ip` | Địa chỉ IP nguồn thao tác — yêu cầu "ai, lúc nào, từ IP nào" của đề bài; chống chối bỏ (STRIDE R). Là dữ liệu cá nhân, nên chỉ lưu 90 ngày | 90 ngày | PH; **chưa quyết định có hiển thị cho trẻ không** (xem mục 7) |
-| `audit_log.action` | Hành động (sửa luật, `clock_tamper`, `policy_fallback`, `uninstall`, `tray_missing`, `safe_mode_boot`, `dns_reset`, …) | 90 ngày | PH, Trẻ |
+| `audit_log.action` | Hành động (sửa luật, `clock_tamper`, `policy_fallback`, `uninstall`, `uninstall_denied`, `tray_missing`, `safe_mode_boot`, `dns_reset`, …) | 90 ngày | PH, Trẻ |
 | `audit_log.child_id` | Gắn nhật ký với trẻ | 90 ngày | PH, Trẻ |
 | `audit_log.target` | Đối tượng bị tác động | 90 ngày | PH, Trẻ |
 | `audit_log.old_json`, `.new_json` | Giá trị cũ/mới của thay đổi | 90 ngày | PH, Trẻ |
@@ -105,7 +106,7 @@ ACL: SYSTEM + Administrators ghi. Tài khoản trẻ là Standard User.
 | `policy_cache.version`, `.body`, `.signature`, `.received_server_time` | Áp chính sách khi offline; kiểm chữ ký, chống quay lui; `received_server_time` là lần cuối server xác nhận bản này còn mới nhất, dùng tính hạn 7 ngày | Đến khi có bản mới thay thế | Dịch vụ agent; thư mục có ACL |
 | `usage.day_key` | Ngày tính theo giờ tin cậy, múi giờ Asia/Ho_Chi_Minh | Spec chưa quy định thời hạn dọn; xóa bởi `wipe_local` | Dịch vụ agent; trẻ thấy qua tray/`/kid` |
 | `usage.group` | Nhóm ứng dụng (ngân sách theo nhóm) | Như trên | Như trên |
-| `usage.used_sec` | Giây đã dùng, bộ đếm quota | Như trên | Như trên |
+| `usage.used_sec` | Giây đã dùng, bộ đếm quota; gồm cả tổng trong ngày của các máy khác của trẻ (chỉ số giây, không có tên máy hay ứng dụng) | Như trên | Như trên |
 | `event_queue.idem_key` | UUIDv4 chống trùng khi gửi lại | Dòng đã gửi thành công bị xóa khỏi hàng đợi; phần còn lại xóa bởi `wipe_local` | Dịch vụ agent |
 | `event_queue.json` | Nội dung sự kiện chờ đồng bộ (cùng lược đồ `event`) | Như trên | Dịch vụ agent |
 | `event_queue.sent` | Cờ đã gửi | Như trên | Dịch vụ agent |

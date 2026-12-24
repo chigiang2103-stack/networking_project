@@ -2,6 +2,7 @@ import builtins
 import csv
 import io
 import json
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 
@@ -12,16 +13,37 @@ from .. import models as m
 from ..clock import vn_day
 
 
+def commands_on(db: Session, child_id: int, day: date) -> list[m.Command]:
+    """Commands the parent sent to any computer of the child on that Vietnam day."""
+    start = datetime.combine(day, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
+    return [c for c in db.scalars(select(m.Command).join(m.Device, m.Device.id == m.Command.device_id)
+                                  .where(m.Device.child_id == child_id, m.Command.created_at >= start))
+            if vn_day(c.created_at) == day]
+
+
+def elsewhere(db: Session, device: m.Device, day: date) -> dict:
+    """Use and granted time of that day on the child's other computers, so one limit covers all of them."""
+    # the same machine paired again still has its own count on disk: it is not another computer
+    others = set(db.scalars(select(m.Device.id).where(
+        m.Device.child_id == device.child_id, m.Device.fingerprint_hash != device.fingerprint_hash)))
+    used, groups = 0, Counter()
+    for sec, raw in db.execute(select(m.DailyUsage.used_sec, m.DailyUsage.groups_json).where(
+            m.DailyUsage.device_id.in_(others), m.DailyUsage.day == day)):
+        used += sec
+        groups.update(json.loads(raw) if raw else {})
+    cmds = [c for c in commands_on(db, device.child_id, day) if c.device_id in others]
+    return {"used_sec": used, "groups_sec": dict(groups),
+            "bonus_min": sum(c.minutes or 0 for c in cmds if c.type == "add_minutes"),
+            "no_limit": any(c.type == "lift_limit" for c in cmds)}
+
+
 def today_limit_sec(db: Session, child_id: int, today: date) -> int | None:
     """Today's limit as the computer applies it: quota of the day + "add_minutes" sent today;
     None once the parent sent "lift_limit" today. Days are Vietnam days (UTC+7)."""
     pol = db.scalars(select(m.Policy).where(m.Policy.child_id == child_id)
                      .order_by(m.Policy.version.desc())).first()
     quota = json.loads(pol.body_json)["quota"] if pol else {"weekday_min": 0, "weekend_min": 0}
-    start = datetime.combine(today, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
-    cmds = [c for c in db.scalars(select(m.Command).join(m.Device, m.Device.id == m.Command.device_id)
-                                  .where(m.Device.child_id == child_id, m.Command.created_at >= start))
-            if vn_day(c.created_at) == today]
+    cmds = commands_on(db, child_id, today)
     if any(c.type == "lift_limit" for c in cmds):
         return None
     base = quota["weekend_min" if today.weekday() >= 5 else "weekday_min"]

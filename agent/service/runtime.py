@@ -94,7 +94,7 @@ class AgentRuntime:
             except Exception:
                 return {"ok": False, "message": "Không kết nối được máy chủ. Hãy thử lại khi có mạng."}
             if not r.get("ok"):
-                return {"ok": False, "message": "Mật khẩu chưa đúng."}
+                return {"ok": False, "message": r.get("message") or "Mật khẩu chưa đúng."}
             if netguard:
                 netguard.restore()
             with open(os.path.join(a.data_dir(), UNINSTALL_MARK), "w") as f:

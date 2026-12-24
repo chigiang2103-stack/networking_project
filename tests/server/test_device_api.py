@@ -144,3 +144,62 @@ def test_heartbeat_groups_feed_the_group_report(client, parent_client, device):
     assert r["groups_today"] == {"education": 900, "game": 300}
     pct = {x["group"]: x["pct"] for x in r["by_group"]}
     assert pct == {"education": 50, "game": 17, "other": 33}
+
+
+def _second_device(parent_client, device, fp="b" * 64):
+    code = parent_client.post(f"/api/children/{device['child_id']}/enroll-codes",
+                              json={"guardian_confirmed": True}).json()["code"]
+    j = parent_client.post("/api/enroll", json={"code": code, "fp_hash": fp, "device_name": "Laptop"}).json()
+    return {"device_id": j["device_id"], "headers": {"Authorization": f"Bearer {j['access_token']}"}}
+
+
+NOTHING = {"used_sec": 0, "groups_sec": {}, "bonus_min": 0, "no_limit": False}
+
+
+def test_heartbeat_tells_what_the_child_used_on_other_computers(client, parent_client, device):
+    from app.clock import vn_day
+    day = vn_day(utcnow()).isoformat()
+    laptop = _second_device(parent_client, device)
+    assert _post(client, device, "heartbeat", _hb(day=day) | {"groups_sec": {"game": 300}}).json()["elsewhere"] == NOTHING
+    parent_client.post(f"/api/devices/{device['device_id']}/commands", json={"type": "add_minutes", "minutes": 15})
+    r = _post(client, laptop, "heartbeat", _hb(day=day, used=60)).json()
+    assert r["elsewhere"] == {"used_sec": 600, "groups_sec": {"game": 300}, "bonus_min": 15, "no_limit": False}
+    parent_client.post(f"/api/devices/{laptop['device_id']}/commands", json={"type": "lift_limit"})
+    r = _post(client, device, "heartbeat", _hb(day=day)).json()
+    assert r["elsewhere"] == {"used_sec": 60, "groups_sec": {}, "bonus_min": 0, "no_limit": True}
+
+
+def test_elsewhere_ignores_other_days_other_children_and_the_same_machine_paired_again(client, parent_client, device):
+    from app.clock import vn_day
+    today = vn_day(utcnow())
+    _post(client, device, "heartbeat", _hb(day=(today - timedelta(days=1)).isoformat(), used=500))
+    other = parent_client.post("/api/children", json={"nickname": "Bi", "birth_year": 2016}).json()["id"]
+    sibling = _second_device(parent_client, {"child_id": other}, "c" * 64)
+    _post(client, sibling, "heartbeat", _hb(day=today.isoformat(), used=700))
+    _post(client, device, "heartbeat", _hb(day=today.isoformat(), used=300))
+    again = _second_device(parent_client, device, "a" * 64)  # keeps its own count on disk, so not counted twice
+    assert _post(client, again, "heartbeat", _hb(day=today.isoformat(), used=300)).json()["elsewhere"] == NOTHING
+
+
+def test_wrong_uninstall_passwords_never_lock_the_parent_login(client, parent_client, device, db):
+    client.app.state.auth_bucket.capacity = 100  # not what is tested here
+    client.app.state.auth_bucket._state.clear()
+    codes = [_post(client, device, "uninstall", {"parent_password": f"sai-mat-khau-{i}"}).status_code for i in range(6)]
+    assert codes == [403] * 5 + [423]
+    assert _post(client, device, "uninstall", {"parent_password": PW}).status_code == 423  # guessing is stopped
+    assert client.post("/api/auth/login", json={"email": "ph@ogk.lab", "password": PW}).status_code == 200
+    items = parent_client.get(f"/api/children/{device['child_id']}/audit").json()["items"]
+    assert [i["action"] for i in items].count("uninstall_denied") == 5  # the parent sees every try
+    for row in db.query(m.AuditLog).filter_by(action="uninstall_denied"):
+        row.ts -= timedelta(minutes=16)
+    db.commit()
+    assert _post(client, device, "uninstall", {"parent_password": PW}).status_code == 200
+
+
+def test_paused_control_is_shown_to_the_parent_until_it_runs_again(client, parent_client, device):
+    paused = lambda: parent_client.get(f"/api/children/{device['child_id']}/devices").json()[0]["paused"]  # noqa: E731
+    assert paused() is False
+    assert _post(client, device, "heartbeat", _hb(state="paused")).status_code == 200
+    assert paused() is True
+    _post(client, device, "heartbeat", _hb(state="active"))
+    assert paused() is False

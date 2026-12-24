@@ -1,7 +1,10 @@
 import base64
 
+import pytest
+
 import seed
 from app import models as m
+from app.errors import AuthError
 
 
 def test_seed_is_idempotent(db, settings, tmp_path):
@@ -56,3 +59,29 @@ def test_demo_use_seeded_at_night_still_falls_in_the_allowed_hours(db, settings,
     seed.demo_data(db)
     stops = [e.ts + timedelta(hours=7) for e in db.query(m.Event).filter_by(type="app_stop")]
     assert stops and all(6 <= t.hour < 21 for t in stops)
+
+
+def test_real_install_gets_random_passwords_shown_once(db, settings, tmp_path):
+    from app.services import accounts
+    csv = tmp_path / "missing.csv"
+    seed.seed(db, settings, csv)
+    out = seed.ensure_accounts(db)
+    assert all("giữ mật khẩu" in line for line in out)  # not shown a second time
+    for email, public in ((seed.DEMO_EMAIL, seed.DEMO_PASSWORD), (seed.ADMIN_EMAIL, seed.ADMIN_PASSWORD)):
+        with pytest.raises(AuthError):
+            accounts.authenticate(db, email, public, seed.utcnow())
+
+
+def test_new_passwords_work_and_close_old_sessions(db, settings, tmp_path):
+    from app.services import accounts
+    seed.ensure_accounts(db, demo=True)
+    assert all("README" in line for line in seed.ensure_accounts(db))  # still the public ones: say so
+    out = seed.ensure_accounts(db, renew=True)
+    for line, email in zip(out, (seed.DEMO_EMAIL, seed.ADMIN_EMAIL)):
+        assert accounts.authenticate(db, email, line.rsplit(" ", 1)[1], seed.utcnow()).email == email
+
+
+def test_preview_with_demo_data_keeps_the_documented_passwords(db):
+    from app.services import accounts
+    seed.ensure_accounts(db, demo=True)
+    assert accounts.authenticate(db, seed.DEMO_EMAIL, seed.DEMO_PASSWORD, seed.utcnow())

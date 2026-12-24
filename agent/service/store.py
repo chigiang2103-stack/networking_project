@@ -62,6 +62,8 @@ class Store:
         if not day:
             return
         rows = {"*": state["used_sec"], "#bonus": state["bonus_sec"], "#grace": state["grace_sec"],
+                "#elseused": state.get("else_used", 0.0), "#elsebonus": state.get("else_bonus", 0.0),
+                **{f"#else:{g}": v for g, v in state.get("else_groups", {}).items()},
                 **{g: v for g, v in state["group_used"].items()},
                 **{f"#warn{m}": 1 for m in state["warned"]}}
         lifted = state.get("no_limit_day")
@@ -78,6 +80,8 @@ class Store:
             return None
         return {"day": day, "used_sec": rows.get("*", 0.0), "bonus_sec": rows.get("#bonus", 0.0),
                 "grace_sec": rows.get("#grace", 0.0), "no_limit_day": day if "#nolimit" in rows else None,
+                "else_used": rows.get("#elseused", 0.0), "else_bonus": rows.get("#elsebonus", 0.0),
+                "else_groups": {g[6:]: v for g, v in rows.items() if g.startswith("#else:")},
                 "warned": [int(g[5:]) for g in rows if g.startswith("#warn")],
                 "group_used": {g: v for g, v in rows.items() if not g.startswith("#") and g != "*"}}
 

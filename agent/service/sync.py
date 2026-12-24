@@ -118,6 +118,7 @@ class SyncLoop:
             if self.clock.is_tampered() and self._mono() - self._last_tamper >= TAMPER_GAP_SEC:
                 self._last_tamper = self._mono()
                 self.audit.add("clock_tamper", {"skew_sec": round(self.clock.skew_sec())})
+            self.st.set_elsewhere(vn_day(now), **(resp.get("elsewhere") or {}))
             if resp.get("latest_version") == self.pm.version:
                 self.pm.confirm()
             for c in resp.get("commands", []):  # before anything that can fail: lock_now must not wait

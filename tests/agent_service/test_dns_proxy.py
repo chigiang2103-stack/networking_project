@@ -205,3 +205,14 @@ def test_limited_category_is_counted_and_answers_have_short_ttl(tmp_path, store,
         assert str(r.rr[0].rdata) == "0.0.0.0"
         assert any("hết giờ" in n["message"] for n in notices.drain())
     scenario(tmp_path, store, clock, notices, audit, events, limited, body)
+
+
+def test_safesearch_target_without_ipv6_is_an_empty_answer_not_an_error(tmp_path, store, clock, notices, audit,
+                                                                        events):
+    async def body(proxy, up):
+        r = await ask(proxy.port, "duckduckgo.com", "AAAA")  # the fake upstream has only A records
+        assert r.header.rcode == 0
+        assert [(QTYPE[x.rtype], str(x.rdata).rstrip(".")) for x in r.rr] == [("CNAME", "safe.duckduckgo.com")]
+        proxy.upstreams[:] = ["127.0.0.1:9"]
+        assert (await ask(proxy.port, "www.bing.com", "AAAA")).header.rcode == 2  # no answer at all: still closed
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)

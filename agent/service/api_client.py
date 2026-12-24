@@ -182,4 +182,6 @@ class ApiClient:
         r = await self._call("POST", "/api/device/uninstall", {"parent_password": parent_password})
         if r.status_code == 403:
             return {"ok": False}
+        if r.status_code in (423, 429):
+            return {"ok": False, "message": "Đã nhập sai nhiều lần. Hãy thử lại sau 15 phút."}
         return self._ok(r).json()

@@ -163,7 +163,7 @@ class HeartbeatIn(_Strict):
     policy_version: int
     day: date
     used_today_sec: Annotated[int, Field(ge=0, le=86400)]
-    state: Literal["active", "idle", "locked"]
+    state: Literal["active", "idle", "locked", "paused"]
     wall_time: NaiveUtc
     queue_len: Annotated[int, Field(ge=0)]
     acks: Annotated[list[int], Field(max_length=100)] = []

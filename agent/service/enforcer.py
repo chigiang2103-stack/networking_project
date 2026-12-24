@@ -297,6 +297,8 @@ class Enforcer:
             self.store.set_last_trusted(now.isoformat(timespec="seconds") + "Z")
 
     def heartbeat_state(self) -> str:
+        if self.paused():
+            return "paused"
         if self.status_info["state"] == "locked":
             return "locked"
         return "idle" if self.idle.get() >= IDLE_LIMIT_SEC else "active"

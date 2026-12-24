@@ -356,3 +356,10 @@ def test_blocked_game_renamed_to_explorer_is_killed(env, adapter, fc, tmp_path):
     adapter.add_proc(10, "explorer.exe", exe=str(game))
     run(enf, fc, 2)
     assert 10 in adapter.killed
+
+
+def test_heartbeat_says_when_control_is_paused(env, adapter):
+    enf, *_ = env()
+    assert enf.heartbeat_state() == "active"
+    enf.paused = lambda: True
+    assert enf.heartbeat_state() == "paused"

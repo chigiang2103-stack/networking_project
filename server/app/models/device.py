@@ -21,6 +21,7 @@ class Device(Base):
     last_seen: Mapped[datetime | None] = mapped_column(DateTime)
     applied_version: Mapped[int | None]
     clock_skew_sec: Mapped[int | None]
+    paused: Mapped[bool] = mapped_column(default=False)  # control stopped: the tray icon cannot be shown (NT1)
 
 
 class EnrollCode(Base):

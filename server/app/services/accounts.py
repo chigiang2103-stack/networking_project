@@ -41,6 +41,21 @@ def authenticate(db: Session, email: str, password: str, now) -> m.Parent:
     return p
 
 
+def confirm_uninstall(db: Session, owner: m.Parent, device: m.Device, password: str, now, ip: str | None) -> None:
+    """Parent password typed on the child's computer. Wrong tries stop uninstalling on that computer for a while and
+    never lock the parent's own login; the audit log counts them, so the parent sees each one."""
+    actor, action = f"device:{device.id}", "uninstall_denied"
+    tries = db.scalar(select(func.count()).select_from(m.AuditLog).where(
+        m.AuditLog.child_id == device.child_id, m.AuditLog.actor == actor, m.AuditLog.action == action,
+        m.AuditLog.ts > now - LOCK))
+    if tries >= MAX_FAILS:
+        raise AuthError("locked")
+    if not passwords.verify_password(owner.pw_hash, password):
+        audit.record(db, actor=actor, action=action, child_id=device.child_id, target=actor, ip=ip)
+        db.commit()
+        raise AuthError("invalid")
+
+
 def admin_create_parent(db: Session, admin: m.Parent, email: str, password: str, ip: str | None) -> m.Parent:
     try:
         p = create_parent(db, email, password)

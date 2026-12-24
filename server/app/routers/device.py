@@ -50,10 +50,10 @@ async def uninstall(body: UninstallIn, request: Request, dev=Depends(current_dev
     child = db.get(m.Child, dev.child_id)
     owner = db.get(m.Parent, child.parent_id)
     try:
-        accounts.authenticate(db, owner.email, body.parent_password, utcnow())
+        accounts.confirm_uninstall(db, owner, dev, body.parent_password, utcnow(), _ip(request))
     except AuthError as e:
         if e.code == "locked":
-            raise HTTPException(423, "Tài khoản tạm khóa") from e
+            raise HTTPException(423, "Nhập sai nhiều lần, thử lại sau 15 phút") from e
         raise HTTPException(403, "Mật khẩu phụ huynh không đúng") from e
     audit.record(db, actor=f"device:{dev.id}", action="uninstall", child_id=dev.child_id,
                  target=f"device:{dev.id}", ip=_ip(request))

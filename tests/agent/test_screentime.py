@@ -115,3 +115,42 @@ def test_lift_limit_today_never_locks_but_keeps_counting():
     assert st.used_today_sec == 300
     nxt = st.tick(1, day=D + timedelta(days=1), unlocked=True, idle_sec=0, groups_running=set(), quota=q, is_weekend=False)
     assert nxt.remaining_sec == 59  # the next day has its limit again
+
+
+def test_time_used_on_another_computer_counts_towards_the_same_limit():
+    st = ScreenTime()
+    assert run(st, 60).remaining_sec == 120  # quota 3 minutes
+    st.set_elsewhere(D, used_sec=100)
+    r = run(st, 1)
+    assert r.remaining_sec == 19 and st.used_today_sec == 61  # own time stays its own
+    assert run(st, 19).state == "grace"
+    assert st.used_today_sec == 80
+
+
+def test_minutes_granted_on_another_computer_reopen_this_one():
+    st = ScreenTime()
+    run(st, 60)
+    st.set_elsewhere(D, used_sec=120)
+    assert run(st, 60).state == "locked"
+    st.set_elsewhere(D, used_sec=120, bonus_min=6)
+    assert run(st, 1).state == "ok"
+    r = run(st, 59)
+    assert r.remaining_sec == 300 and r.warnings == [5]  # said again: there was more time in between
+
+
+def test_group_budget_is_shared_between_computers():
+    st = ScreenTime()
+    q = {"weekday_min": 90, "weekend_min": 90, "groups": {"game": 1}}
+    assert run(st, 30, groups={"game"}, quota=q).blocked_groups == set()
+    st.set_elsewhere(D, used_sec=30, groups_sec={"game": 30})
+    assert run(st, 1, quota=q).blocked_groups == {"game"}
+
+
+def test_no_limit_today_applies_to_every_computer_and_ends_with_the_day():
+    st = ScreenTime()
+    run(st, 1)
+    st.set_elsewhere(D, used_sec=9999, no_limit=True)
+    assert run(st, 1).remaining_sec is None
+    assert run(st, 1, day=D + timedelta(days=1)).remaining_sec == 179  # nothing carried over
+    st.set_elsewhere(D, used_sec=9999)  # a late answer about yesterday
+    assert run(st, 1, day=D + timedelta(days=1)).remaining_sec == 178

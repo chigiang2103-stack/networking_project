@@ -1,20 +1,22 @@
-"""Seed demo data / generate keys. Run from server/: `python seed.py [--gen-env | --demo-data]`."""
+"""Seed demo data / generate keys. Run from server/: `python seed.py [--gen-env | --demo-data | --new-passwords]`."""
 import base64
 import csv
 import json
 import os
+import secrets
 import sys
 import uuid
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import models as m
 from app.clock import utcnow, vn_day
 from app.config import load_settings
 from app.db import make_sessionmaker
-from app.services import accounts, children, enrollment, requests
+from app.security import passwords
+from app.services import accounts, audit, children, enrollment, requests
 
 DEMO_EMAIL, DEMO_PASSWORD = "demo@ogk.lab", "Demo-OGK-2026"
 ADMIN_EMAIL, ADMIN_PASSWORD = "admin@ogk.lab", "Admin-OGK-2026"
@@ -27,12 +29,34 @@ def gen_env() -> str:
     return keys + "OGK_ORIGIN=https://ogk.lab\n"
 
 
-def seed(db, settings, categories_csv: Path) -> str:
+def ensure_accounts(db, demo: bool = False, renew: bool = False) -> list[str]:
+    """Create the parent and admin accounts; returns the lines to show. The passwords in README are only for the
+    local preview (--demo-data); a real install gets random ones, shown this one time."""
+    out = []
+    for label, email, public, role in (("Phụ huynh", DEMO_EMAIL, DEMO_PASSWORD, "parent"),
+                                       ("Quản trị", ADMIN_EMAIL, ADMIN_PASSWORD, "admin")):
+        p = db.scalar(select(m.Parent).where(m.Parent.email == email))
+        pw = public if demo else secrets.token_urlsafe(12)
+        if p is None:
+            accounts.create_parent(db, email, pw, role=role)
+        elif renew:
+            p.pw_hash, p.failed_count, p.locked_until = passwords.hash_password(pw), 0, None
+            db.execute(delete(m.Session).where(m.Session.parent_id == p.id))
+            audit.record(db, actor="system", action="account.password", target=f"parent:{p.id}")
+            db.commit()
+        elif passwords.verify_password(p.pw_hash, public):
+            out.append(f"{label}: {email} / {public} (mật khẩu công khai trong README, đổi bằng --new-passwords)")
+            continue
+        else:
+            out.append(f"{label}: {email} (giữ mật khẩu đang dùng; quên thì chạy lại với --new-passwords)")
+            continue
+        out.append(f"{label}: {email} / {pw}")
+    return out
+
+
+def seed(db, settings, categories_csv: Path, demo: bool = False, renew: bool = False) -> str:
+    print("\n".join(ensure_accounts(db, demo, renew)))
     parent = db.scalar(select(m.Parent).where(m.Parent.email == DEMO_EMAIL))
-    if parent is None:
-        parent = accounts.create_parent(db, DEMO_EMAIL, DEMO_PASSWORD)
-    if db.scalar(select(m.Parent).where(m.Parent.email == ADMIN_EMAIL)) is None:
-        accounts.create_parent(db, ADMIN_EMAIL, ADMIN_PASSWORD, role="admin")
     child = db.scalar(select(m.Child).where(m.Child.parent_id == parent.id))
     if child is None:
         child = children.create_child(db, parent.id, "An", 2017, settings, utcnow())
@@ -92,8 +116,8 @@ if __name__ == "__main__":
         sys.exit(0)
     settings = load_settings()
     with make_sessionmaker(settings.db_url)() as session:
-        code = seed(session, settings, DEFAULT_CSV)
+        code = seed(session, settings, DEFAULT_CSV, demo="--demo-data" in sys.argv, renew="--new-passwords" in sys.argv)
         if "--demo-data" in sys.argv:
             print("Đã thêm dữ liệu mẫu (không phải số đo thật)." if demo_data(session)
                   else "Dữ liệu mẫu đã có sẵn.")
-    print(f"Phụ huynh: {DEMO_EMAIL} / {DEMO_PASSWORD}\nQuản trị: {ADMIN_EMAIL} / {ADMIN_PASSWORD}\nMã ghép đôi (10 phút): {code}")
+    print(f"Mã ghép đôi (10 phút): {code}")

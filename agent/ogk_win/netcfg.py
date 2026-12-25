@@ -78,7 +78,8 @@ def _connected_ifaces() -> set[str]:
     for name, st in stats.items():
         ips = [_ip(a.address) for a in addrs.get(name, [])]
         ips = [ip for ip in ips if ip]
-        if st.isup and ips and not all(ip.is_loopback for ip in ips):
+        # Phải có IPv4: đường hầm chỉ IPv6 (Teredo, 6to4) không giữ được 127.0.0.1, watchdog sẽ báo nhầm mãi.
+        if st.isup and any(ip.version == 4 and not ip.is_loopback for ip in ips):
             up.add(name)
     return up
 

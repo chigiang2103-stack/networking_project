@@ -1,4 +1,5 @@
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,3 +65,20 @@ def test_adapter_remembers_dhcp_cards_until_remove_firewall(monkeypatch, tmp_pat
     assert calls[0][-1] == "source=dhcp"
     b.remove_firewall()
     assert not (tmp_path / ad.DHCP_FILE).exists()
+
+
+def test_tunnel_card_without_ipv4_is_left_alone(monkeypatch):
+    """Teredo chỉ có IPv6 nên không giữ được 127.0.0.1: coi nó là card mạng thì watchdog báo nhầm mỗi 30 giây."""
+    def addr(*ips):
+        return [SimpleNamespace(address=ip) for ip in ips]
+    monkeypatch.setattr(netcfg, "psutil", SimpleNamespace(
+        net_if_stats=lambda: {n: SimpleNamespace(isup=n != "Ethernet 2") for n in
+                              ("Wi-Fi", "Teredo Tunneling Pseudo-Interface", "Loopback", "Ethernet 2", "Ethernet 3")},
+        net_if_addrs=lambda: {
+            "Wi-Fi": addr("80-47-15-DF-B5-0E", "192.168.1.7", "fe80::1%12"),
+            "Teredo Tunneling Pseudo-Interface": addr("2001:0:2851:782c:1c2b::1", "fe80::ffff:ffff:fffe%5"),
+            "Loopback": addr("127.0.0.1", "::1"),
+            "Ethernet 2": addr("10.0.0.5"),
+            "Ethernet 3": addr("169.254.10.2", "2405:4800::7")}), raising=False)  # mạng chỉ có IPv6: vẫn phải giữ
+    monkeypatch.setattr(netcfg, "run", lambda argv, check=True: "")
+    assert set(netcfg.get_dns()) == {"Wi-Fi", "Ethernet 3"}

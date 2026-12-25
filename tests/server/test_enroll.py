@@ -75,10 +75,39 @@ def test_refresh_rotates_and_old_refresh_reuse_revokes_device(client, device, wh
     assert client.post("/api/device/token/refresh", json={"refresh_token": new["refresh_token"]}).status_code == 401
 
 
-def test_refresh_reuse_is_audited(client, device, db):
-    client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]})
-    client.post("/api/device/token/refresh", json={"refresh_token": device["refresh"]})
+def _refresh(client, token):
+    return client.post("/api/device/token/refresh", json={"refresh_token": token})
+
+
+def test_refresh_reuse_is_audited(client, device, db, whoami):
+    new = _refresh(client, device["refresh"]).json()
+    client.get(whoami, headers={"Authorization": f"Bearer {new['access_token']}"})  # the reply arrived
+    _refresh(client, device["refresh"])
     assert db.query(m.AuditLog).filter_by(action="device.refresh_reuse").count() == 1
+
+
+def test_lost_refresh_reply_can_be_retried_with_the_old_token(client, device, db, whoami):
+    _refresh(client, device["refresh"])  # rotated on the server, reply lost on the way back
+    r = _refresh(client, device["refresh"])
+    assert r.status_code == 200
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get(whoami, headers=h).status_code == 200
+    assert _refresh(client, r.json()["refresh_token"]).status_code == 200
+    assert db.query(m.AuditLog).filter_by(action="device.refresh_reuse").count() == 0
+
+
+def test_retry_after_lost_reply_kills_the_pair_that_was_lost(client, device, whoami):
+    lost = _refresh(client, device["refresh"]).json()
+    _refresh(client, device["refresh"])
+    assert _refresh(client, lost["refresh_token"]).status_code == 401
+
+
+def test_new_token_used_on_websocket_also_ends_the_retry_window(client, device):
+    new = _refresh(client, device["refresh"]).json()
+    with client.websocket_connect("/ws/device") as ws:
+        ws.send_json({"token": new["access_token"]})
+        ws.send_json({"ack": 999999})
+        assert _refresh(client, device["refresh"]).status_code == 401
 
 
 def test_revoked_device_token_401(parent_client, client, device, whoami):

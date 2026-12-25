@@ -191,8 +191,8 @@ class DnsProxy:
         q = DNSRecord.question(target, qtype)
         resp = await self._forward_cached(q.pack(), target, qtype, aggregate=False)
         addrs = dns_packet.extract_addresses(resp) if resp else []
-        if not addrs:
-            return None
+        if not addrs and (not resp or DNSRecord.parse(resp).header.rcode != RCODE.NOERROR):
+            return None  # NOERROR without addresses is a real answer: safe.duckduckgo.com has no IPv6
         return dns_packet.build_cname(req, target, addrs)
 
     @staticmethod

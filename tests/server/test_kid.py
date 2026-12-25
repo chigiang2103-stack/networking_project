@@ -131,3 +131,11 @@ def test_lift_limit_today_shows_no_limit_to_kid(client, parent_client, device):
     r = parent_client.post(f"/api/devices/{device['device_id']}/commands", json={"type": "lift_limit"})
     assert r.status_code == 200
     assert client.get("/api/kid/me").json()["limit_sec"] is None
+
+
+def test_kid_sees_the_same_report_as_the_parent(client, parent_client, device):
+    client.post("/api/kid/session", json={"token": _link(parent_client, device)})
+    base = f"/api/children/{device['child_id']}/reports?range="
+    assert client.get("/api/kid/today").json() == parent_client.get(base + "day").json()
+    assert client.get("/api/kid/week").json() == parent_client.get(base + "week").json()
+    assert len(client.get("/api/kid/me").json()["use_by_slot"]) == 48

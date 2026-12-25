@@ -2,6 +2,7 @@ import builtins
 import csv
 import io
 import json
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 
@@ -12,20 +13,54 @@ from .. import models as m
 from ..clock import vn_day
 
 
+def commands_on(db: Session, child_id: int, day: date) -> list[m.Command]:
+    """Commands the parent sent to any computer of the child on that Vietnam day."""
+    start = datetime.combine(day, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
+    return [c for c in db.scalars(select(m.Command).join(m.Device, m.Device.id == m.Command.device_id)
+                                  .where(m.Device.child_id == child_id, m.Command.created_at >= start))
+            if vn_day(c.created_at) == day]
+
+
+def elsewhere(db: Session, device: m.Device, day: date) -> dict:
+    """Use and granted time of that day on the child's other computers, so one limit covers all of them."""
+    # the same machine paired again still has its own count on disk: it is not another computer
+    others = set(db.scalars(select(m.Device.id).where(
+        m.Device.child_id == device.child_id, m.Device.fingerprint_hash != device.fingerprint_hash)))
+    used, groups = 0, Counter()
+    for sec, raw in db.execute(select(m.DailyUsage.used_sec, m.DailyUsage.groups_json).where(
+            m.DailyUsage.device_id.in_(others), m.DailyUsage.day == day)):
+        used += sec
+        groups.update(json.loads(raw) if raw else {})
+    cmds = [c for c in commands_on(db, device.child_id, day) if c.device_id in others]
+    return {"used_sec": used, "groups_sec": dict(groups),
+            "bonus_min": sum(c.minutes or 0 for c in cmds if c.type == "add_minutes"),
+            "no_limit": any(c.type == "lift_limit" for c in cmds)}
+
+
 def today_limit_sec(db: Session, child_id: int, today: date) -> int | None:
     """Today's limit as the computer applies it: quota of the day + "add_minutes" sent today;
     None once the parent sent "lift_limit" today. Days are Vietnam days (UTC+7)."""
     pol = db.scalars(select(m.Policy).where(m.Policy.child_id == child_id)
                      .order_by(m.Policy.version.desc())).first()
     quota = json.loads(pol.body_json)["quota"] if pol else {"weekday_min": 0, "weekend_min": 0}
-    start = datetime.combine(today, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
-    cmds = [c for c in db.scalars(select(m.Command).join(m.Device, m.Device.id == m.Command.device_id)
-                                  .where(m.Device.child_id == child_id, m.Command.created_at >= start))
-            if vn_day(c.created_at) == today]
+    cmds = commands_on(db, child_id, today)
     if any(c.type == "lift_limit" for c in cmds):
         return None
     base = quota["weekend_min" if today.weekday() >= 5 else "weekday_min"]
     return (base + sum(c.minutes or 0 for c in cmds if c.type == "add_minutes")) * 60
+
+
+def use_by_slot(db: Session, child_id: int, today: date) -> list[int]:
+    """Seconds of use in each half hour of today (Vietnam time). An app_stop covers the seconds before its ts."""
+    start = datetime.combine(today, time()) - timedelta(hours=7)  # 00:00 in Vietnam, as naive UTC
+    out = [0] * 48
+    for ts, dur in db.execute(select(m.Event.ts, m.Event.duration_sec).where(
+            m.Event.child_id == child_id, m.Event.type == "app_stop", m.Event.duration_sec > 0,
+            m.Event.ts > start, m.Event.ts <= start + timedelta(days=1))):
+        end = (ts - start).total_seconds()
+        for i in range(max(0, int((end - dur) // 1800)), min(48, int(end // 1800) + 1)):
+            out[i] += max(0, int(min(end, (i + 1) * 1800) - max(end - dur, i * 1800)))
+    return [min(s, 1800) for s in out]
 
 
 def summary(db: Session, child_id: int, range: Literal["day", "week"], today: date) -> dict:
@@ -77,7 +112,8 @@ def summary(db: Session, child_id: int, range: Literal["day", "week"], today: da
             "top_domains": [{"subject": s, "count": c} for s, c in top_domains],
             "blocked": {"apps": blocked["blocked_app"], "domains": blocked["blocked_domain"]},
             "pending_requests": pending, "limit_today_sec": today_limit_sec(db, child_id, today),
-            "by_group": by_group, "groups_today": groups_today}
+            "by_group": by_group, "groups_today": groups_today,
+            "use_by_slot": use_by_slot(db, child_id, today)}
 
 
 def _cell(v):

@@ -38,10 +38,23 @@ def get_idle_sec() -> float:
     return idle_seconds(ctypes.windll.kernel32.GetTickCount(), lii.dwTime)
 
 
-def refresh(client: LocalClient, idle_sec: float) -> dict | None:
+def child_window(pid: int, own: set[int]) -> int | None:
+    """Cửa sổ trước mặt có phải của trẻ không: bỏ cửa sổ của chính OGK, None khi không có cửa sổ nào."""
+    return pid if pid and pid not in own else None
+
+
+def get_foreground_pid() -> int:
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p  # HWND là con trỏ, mặc định của ctypes là int 32 bit
+    pid = ctypes.c_ulong(0)
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(pid))
+    return pid.value
+
+
+def refresh(client: LocalClient, idle_sec: float, fg_pid: int | None = None) -> dict | None:
     """Một vòng 5 giây: báo idle rồi lấy status. Không bao giờ ném lỗi; None = mất kết nối."""
     try:
-        client.idle(idle_sec)
+        client.idle(idle_sec, fg_pid)
         return client.status()
     except LocalApiError:
         client.token = read_token()  # service khởi động lại có thể đã đổi token
@@ -127,6 +140,11 @@ class Tray:
         self.status: dict | None = None
         self.overlay_q: queue.Queue = queue.Queue()
         self.icon = None
+        self.today_windows: list[subprocess.Popen] = []
+
+    def _open_today(self) -> None:
+        self.today_windows = [p for p in self.today_windows if p.poll() is None]
+        self.today_windows.append(subprocess.Popen([sys.executable, "-m", "tray.webview"], cwd=AGENT_DIR))
 
     def run(self) -> None:
         import pystray
@@ -140,8 +158,7 @@ class Tray:
             Item(M.MENU_ASK_TIME, pystray.Menu(
                 Item(M.MENU_ASK_15, lambda: self._ask_time(15)),
                 Item(M.MENU_ASK_30, lambda: self._ask_time(30)))),
-            Item(M.MENU_TODAY, lambda: subprocess.Popen(
-                [sys.executable, "-m", "tray.webview"], cwd=AGENT_DIR)),
+            Item(M.MENU_TODAY, lambda: self._open_today()),
             Item(M.MENU_ABOUT, lambda: self.overlay_q.put(("about", None)), default=True),
             Item(M.MENU_UNINSTALL, lambda: self.overlay_q.put(("uninstall", None))),
         )
@@ -169,7 +186,8 @@ class Tray:
                 idle = get_idle_sec()
             except OSError:
                 idle = 0.0
-            self.status = refresh(self.client, idle)
+            own = {os.getpid()} | {p.pid for p in self.today_windows if p.poll() is None}
+            self.status = refresh(self.client, idle, child_window(get_foreground_pid(), own))
             self.icon.title = M.tooltip(self.status)
             self.icon.update_menu()
             time.sleep(TICK_SEC)

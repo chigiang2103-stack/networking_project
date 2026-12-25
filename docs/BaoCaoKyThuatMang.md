@@ -24,15 +24,16 @@ Trình duyệt ──(1)──► Stub resolver Windows (dịch vụ Dnscache, c
                       │              QNAME=blocked.example, QTYPE=A (và AAAA)
                       ▼
           DNS proxy OGK (service SYSTEM, ogk_core/domain_rules.py)
-           Thứ tự quyết định, dừng ở bước đầu tiên khớp:
+           Thứ tự quyết định, dừng ở bước đầu tiên khớp (trừ bước 4):
             1. miễn chặn NT6          → chuyển tiếp
             2. use-application-dns.net → NXDOMAIN
             3. điểm cuối DoH/DoT (block_doh) → NXDOMAIN
-            4. SafeSearch (safesearch) → trả CNAME + A
-            5. allow của phụ huynh    → chuyển tiếp
-            6. block / nhóm trong block_categories → 0.0.0.0 / ::, TTL 60
+            4. allow của phụ huynh    → bỏ qua bước 5, vẫn qua bước 6
+            5. block / nhóm trong block_categories / nhóm "Hạn chế" hết giờ hoặc ngoài khung giờ
+                                      → 0.0.0.0 / ::, TTL 60
+            6. SafeSearch (safesearch) → trả CNAME + A
             7. còn lại                → chuyển tiếp (cache RAM theo TTL, timeout upstream 2s)
-                      │ khớp bước 6
+                      │ khớp bước 5
                       ▼
                 (3) UDP  127.0.0.1:53 → cổng ngẫu nhiên của client
                       │   DNS response: cùng ID=x, QR=1, RCODE=NOERROR,
@@ -59,6 +60,8 @@ Trình duyệt ──(1)──► Stub resolver Windows (dịch vụ Dnscache, c
 | (4) | HTTP 127.0.0.1:47600 | header `X-OGK-Local` | Tray ↔ service, cùng máy |
 | (5) | HTTPS (TLS pin), cổng 443 → Caddy | JWT Bearer | Đồng bộ sự kiện lên server |
 
+Vì sao bước chặn đứng trước SafeSearch: khi phụ huynh chặn nhóm Giải trí thì `youtube.com` phải bị chặn hẳn, không chuyển sang bản hạn chế.
+
 Vì sao không thể hiện trang chặn đẹp (NT4): trang chặn cho HTTPS sẽ gây lỗi chứng chỉ; OGK thay bằng cửa sổ giải thích của tray.
 
 > **Hành vi của trình duyệt khi nhận 0.0.0.0 là mô tả theo thông lệ, chưa kiểm chứng:** `[NHÓM ĐIỀN: ghi thông báo lỗi thực tế của Chrome/Edge/Firefox trên VM]`.
@@ -67,7 +70,7 @@ Vì sao không thể hiện trang chặn đẹp (NT4): trang chặn cho HTTPS s�
 
 ```
 Trình duyệt ──► stub ──► UDP → 127.0.0.1:53   QNAME=www.google.com  QTYPE=A
-DNS proxy: bước 4 khớp (google.*) →
+DNS proxy: bước 6 khớp (google.*) →
    proxy tự phân giải forcesafesearch.google.com qua UPSTREAM (DNS gốc của card)
    UDP 53 → upstream (firewall chỉ để ngỏ cổng 53 tới các IP DNS gốc)
 Phản hồi cho client: Answer = www.google.com CNAME forcesafesearch.google.com
@@ -79,7 +82,7 @@ Các ánh xạ (spec 4.1): `google.*` → `forcesafesearch.google.com`; `www.bin
 
 ```
 Client ──UDP→ 127.0.0.1:53  (QNAME=allowed.example)
-Proxy: miễn chặn / allow / không khớp luật chặn
+Proxy: miễn chặn (bước 1), hoặc không bị chặn và không phải trang có bản an toàn (bước 7)
   ├─ có trong cache RAM, còn TTL → trả ngay
   └─ không → UDP 53 → upstream (timeout 2s) → nhận Answer → lưu cache theo TTL → trả client
 Event `domain_query`: gộp theo (eTLD+1, khung 5 phút)

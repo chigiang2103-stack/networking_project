@@ -14,7 +14,7 @@ ASYNC_TIMEOUT = 20
 class LocalApi:
     def __init__(self, token: str, port: int, *, status, idle, notices, submit_request, kid_link,
                  uninstall, loop: asyncio.AbstractEventLoop):
-        """status() -> dict; idle.report(float); submit_request/kid_link/uninstall are coroutine functions run on `loop`."""
+        """status() -> dict; idle.report(float, pid | None); submit_request/kid_link/uninstall are coroutine functions run on `loop`."""
         self.token, self.status, self.idle, self.notices = token, status, idle, notices
         self.submit_request, self.kid_link, self.uninstall, self.loop = submit_request, kid_link, uninstall, loop
         api = self
@@ -82,7 +82,10 @@ class LocalApi:
                         v = float(body["idle_sec"])
                         if not math.isfinite(v) or v < 0:
                             raise ValueError("idle_sec")
-                        api.idle.report(v)
+                        fg = body.get("fg_pid")  # only a pid: the service looks the name up itself
+                        if fg is not None and (type(fg) is not int or fg <= 0):
+                            raise ValueError("fg_pid")
+                        api.idle.report(v, fg)
                         self._send(204)
                     elif path == "/request":
                         t, subj = body["type"], str(body["subject"])

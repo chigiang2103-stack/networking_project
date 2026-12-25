@@ -15,10 +15,13 @@ class Device(Base):
     fingerprint_hash: Mapped[str] = mapped_column(String(64))
     refresh_hash: Mapped[str] = mapped_column(String(64))
     prev_refresh_hash: Mapped[str | None] = mapped_column(String(64))
+    # jti of the access token sent with the newest refresh token, until the device first uses it
+    pending_jti: Mapped[str | None] = mapped_column(String(32))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_seen: Mapped[datetime | None] = mapped_column(DateTime)
     applied_version: Mapped[int | None]
     clock_skew_sec: Mapped[int | None]
+    paused: Mapped[bool] = mapped_column(default=False)  # control stopped: the tray icon cannot be shown (NT1)
 
 
 class EnrollCode(Base):

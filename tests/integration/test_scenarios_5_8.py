@@ -142,3 +142,17 @@ def test_revoked_device_stops_syncing_but_keeps_cached_policy(server, parent, ma
     assert ag.store.queue_len() >= 1
     assert decide("tiktok.com", ag.pm.effective(), ag.categories).action == "block"
     assert any(n["kind"] == "info" for n in ag.notices.drain())
+
+
+def test_two_computers_share_one_daily_limit(server, parent, make_agent):
+    parent.put_policy()
+    a = make_agent(sync_interval=60)
+    b = make_agent(sync_interval=60, guid="may-thu-hai")
+    assert wait_for(lambda: a.st.day and b.st.day, 5)
+    a.st.used_sec = 60 * 60  # an hour on the first computer
+    a.call(a.sync.run_once())
+    b.call(b.sync.run_once())
+    assert wait_for(lambda: b.enf.status_info["remaining_sec"] is not None, 5)
+    policy_min = b.pm.effective()["quota"]
+    total = policy_min["weekend_min" if datetime.fromisoformat(b.st.day).weekday() >= 5 else "weekday_min"] * 60
+    assert wait_for(lambda: total - 3600 - 30 < b.enf.status_info["remaining_sec"] <= total - 3600, 5)

@@ -8,9 +8,21 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ConflictBanner } from "@/components/conflict-banner"
 import { Danger } from "@/components/danger-zone"
 import { ErrorBox, Gate } from "@/components/states"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { usePolicy } from "@/hooks/use-policy"
-import { applyPreset, matchPreset, PRESETS, recommended, type PresetKey } from "@/lib/presets"
+import {
+  applyPreset,
+  matchPreset,
+  PRESETS,
+  recommended,
+  type PresetKey,
+} from "@/lib/presets"
 import { formatVn } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -33,22 +45,34 @@ export default function ProfilePage() {
         <CardHeader>
           <CardTitle>Bé {child.nickname}</CardTitle>
           <CardDescription>
-            Sinh năm {child.birth_year}, năm nay {age} tuổi. OGK chỉ lưu năm sinh, không lưu ngày sinh.
+            Sinh năm {child.birth_year}, năm nay {age} tuổi. OGK chỉ lưu năm
+            sinh, không lưu ngày sinh.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {child.consent_at ? (
-            <p className="flex items-start gap-2">
-              <CircleCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
+            <p className="flex items-start gap-3 text-sm">
+              <CircleCheck
+                className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
               <span>
-                <b>Đồng thuận đã ghi nhận.</b> Bé {child.nickname} đã được giải thích phần mềm làm gì và bấm đồng ý lúc {formatVn(child.consent_at)}. Bé xem lại bất cứ lúc nào ở trang &quot;Phần mềm này làm gì?&quot;.
+                <strong className="font-semibold">Bé đã đồng ý.</strong> Bé{" "}
+                {child.nickname} đọc phần giải thích và bấm đồng ý lúc{" "}
+                {formatVn(child.consent_at)}. Bé xem lại được ở trang &quot;OGK
+                làm gì?&quot;.
               </span>
             </p>
           ) : (
-            <p className="flex items-start gap-2">
-              <CircleDashed className="mt-0.5 size-5 shrink-0" aria-hidden />
+            <p className="flex items-start gap-3 text-sm">
+              <CircleDashed
+                className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
               <span>
-                <b>Bé chưa xác nhận.</b> Bấm &quot;Máy của Trẻ (Agent)&quot; ở trên cùng để bé đọc OGK làm gì và tự bấm &quot;Em đã hiểu và đồng ý&quot;.
+                <strong className="font-semibold">Bé chưa xác nhận.</strong> Bấm
+                &quot;Xem màn hình của bé&quot; để bé đọc OGK làm gì và tự bấm
+                &quot;Em đã hiểu và đồng ý&quot;.
               </span>
             </p>
           )}
@@ -57,10 +81,13 @@ export default function ProfilePage() {
 
       <section aria-labelledby="age-h" className="flex flex-col gap-3">
         <div>
-          <h3 id="age-h" className="text-lg font-bold">
-            Quy tắc theo độ tuổi
-          </h3>
-          <p className="text-sm text-muted-foreground">Mức kiểm soát nới dần khi bé lớn lên. Phần mềm là &quot;giàn giáo tạm thời&quot;, hướng tới việc bé tự điều chỉnh. Mẫu thay hạn mức, nhóm và lọc web; lịch tuần và danh sách riêng của bạn giữ nguyên.</p>
+          <h2 id="age-h" className="text-base font-semibold">
+            Mẫu luật theo tuổi
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Bé càng lớn, luật càng nới. Mẫu chỉ thay số phút, nhóm và mức lọc
+            web; lịch tuần và danh sách bạn tự thêm vẫn giữ nguyên.
+          </p>
         </div>
         {p.conflict && <ConflictBanner onReload={p.reload} />}
         {p.error && p.data && <ErrorBox message={p.error} onRetry={p.reload} />}
@@ -77,21 +104,26 @@ export default function ProfilePage() {
                       aria-pressed={cur === x.key}
                       onClick={() => cur !== x.key && setAsk(x.key)}
                       className={cn(
-                        "flex flex-col gap-2 rounded-2xl border p-4 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                        cur === x.key ? "border-primary bg-brand-soft" : "hover:bg-muted",
+                        "flex flex-col gap-2 rounded-xl border bg-card p-5 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                        cur === x.key
+                          ? "border-primary ring-1 ring-primary"
+                          : "hover:bg-muted"
                       )}
                     >
-                      <span className="text-sm font-semibold text-primary">{x.label}</span>
-                      <span className="text-xl font-bold">{x.tone}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {x.label}
+                      </span>
+                      <span className="text-base font-semibold">{x.tone}</span>
                       <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
                         {x.points.map((t) => (
                           <li key={t}>{t}</li>
                         ))}
                       </ul>
-                      <span className="mt-auto pt-2 text-sm font-semibold">
+                      <span className="mt-auto pt-3 text-sm font-medium">
                         {cur === x.key ? (
                           <span className="inline-flex items-center gap-1">
-                            <Check className="size-4" aria-hidden /> Đang áp dụng
+                            <Check className="size-4" aria-hidden /> Đang áp
+                            dụng
                           </span>
                         ) : rec === x.key ? (
                           `Gợi ý cho ${age} tuổi`
@@ -102,7 +134,11 @@ export default function ProfilePage() {
                     </button>
                   ))}
                 </div>
-                {!cur && <p className="text-sm text-muted-foreground">Luật hiện tại đã được bạn chỉnh riêng, không trùng mẫu nào.</p>}
+                {!cur && (
+                  <p className="text-sm text-muted-foreground">
+                    Luật hiện tại đã được bạn chỉnh riêng, không trùng mẫu nào.
+                  </p>
+                )}
               </>
             )
           }}
@@ -115,7 +151,7 @@ export default function ProfilePage() {
         open={ask !== null}
         onOpenChange={(o) => !o && setAsk(null)}
         title={`Áp dụng mẫu ${PRESETS.find((x) => x.key === ask)?.label ?? ""}?`}
-        description="Hạn mức mỗi ngày, ngân sách và khung giờ nhóm, mức lọc web sẽ đổi theo mẫu. Máy của bé nhận luật mới và bé thấy thay đổi trong mục Luật."
+        description="Số phút mỗi ngày, giới hạn từng nhóm và mức lọc web sẽ đổi theo mẫu. Bé thấy thay đổi trong mục Luật."
         confirmLabel="Áp dụng"
         busy={p.saving}
         onConfirm={apply}

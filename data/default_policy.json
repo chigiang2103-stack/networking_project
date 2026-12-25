@@ -22,6 +22,8 @@
     "block": [],
     "allow": [],
     "block_categories": [
+      "social",
+      "game",
       "inappropriate",
       "vpn_proxy"
     ],

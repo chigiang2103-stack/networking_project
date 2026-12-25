@@ -8,7 +8,13 @@ export function SmoothScroll() {
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
     // autoToggle pauses Lenis while a dialog locks page scroll; nested scroll areas keep native scrolling
-    const lenis = new Lenis({ autoRaf: true, autoToggle: true, anchors: true, allowNestedScroll: true, stopInertiaOnNavigate: true })
+    const lenis = new Lenis({
+      autoRaf: true,
+      autoToggle: true,
+      anchors: true,
+      allowNestedScroll: true,
+      stopInertiaOnNavigate: true,
+    })
     return () => lenis.destroy()
   }, [])
   return null

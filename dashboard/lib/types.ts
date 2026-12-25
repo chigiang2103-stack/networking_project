@@ -21,6 +21,7 @@ export interface Device {
   last_seen: string | null
   applied_version: number | null
   clock_skew_sec: number | null
+  paused: boolean // OGK stopped itself there: its tray icon cannot be shown
   revoked: boolean
 }
 
@@ -71,6 +72,7 @@ export interface Report {
   limit_today_sec: number | null
   by_group: { group: string; sec: number; pct: number }[]
   groups_today: Record<string, number>
+  use_by_slot: number[] // seconds used in each half hour of today
 }
 
 export interface KidRequest {
@@ -107,6 +109,7 @@ export interface KidMe {
   quota_groups: Record<string, number | null>
   windows: Record<string, GroupWindow>
   groups_today: Record<string, number>
+  use_by_slot: number[]
   consent_at: string | null
   used_sec: number
   limit_sec: number | null

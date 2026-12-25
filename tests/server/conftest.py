@@ -44,14 +44,14 @@ def make_parent(db):
     """Callable (email, password) -> Parent, bound to the test db."""
     from app.services import accounts
 
-    def _make(email="ph@ogk.lab", password="mat-khau-demo-1"):
-        return accounts.create_parent(db, email, password)
+    def _make(email="ph@ogk.lab", password="mat-khau-demo-1", **kw):
+        return accounts.create_parent(db, email, password, **kw)
 
     return _make
 
 
-def _logged_in(app, make_parent, email, password):
-    parent = make_parent(email, password)
+def _logged_in(app, make_parent, email, password, **kw):
+    parent = make_parent(email, password, **kw)
     c = TestClient(app, base_url="https://testserver")
     r = c.post("/api/auth/login", json={"email": email, "password": password})
     assert r.status_code == 200, r.text
@@ -68,6 +68,11 @@ def parent_client(app, make_parent):
 @pytest.fixture
 def other_parent_client(app, make_parent):
     return _logged_in(app, make_parent, "khac@ogk.lab", "mat-khau-demo-2")
+
+
+@pytest.fixture
+def admin_client(app, make_parent):
+    return _logged_in(app, make_parent, "qt@ogk.lab", "mat-khau-demo-3", role="admin")
 
 
 FP = "a" * 64

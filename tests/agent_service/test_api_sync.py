@@ -102,6 +102,7 @@ class Server:
         self.hb = []
         self.policy = None
         self.requests = []
+        self.elsewhere = None
 
     def __call__(self, r):
         p = r.url.path
@@ -109,7 +110,8 @@ class Server:
         if p == "/api/device/heartbeat":
             self.hb.append(body)
             return httpx.Response(200, json={"latest_version": self.latest, "server_time": self.server_time,
-                                             "commands": self.commands, "replies": self.replies})
+                                             "commands": self.commands, "replies": self.replies,
+                                             **({"elsewhere": self.elsewhere} if self.elsewhere else {})})
         if p == "/api/device/policy":
             b, s = self.policy
             return httpx.Response(200, json={"version": b["version"], "body": b, "signature": s})
@@ -381,3 +383,28 @@ def test_heartbeat_for_another_version_does_not_confirm_the_cached_one(syncenv, 
     srv.server_time = "2026-11-19T03:00:00Z"
     asyncio.run(loop.run_once())
     assert pm.effective()["version"] == 0
+
+
+def test_heartbeat_brings_the_time_used_on_other_computers(syncenv):
+    srv, loop, _, _, clock, *_ = syncenv
+    from ogk_core.clock import vn_day
+    tick = dict(day=vn_day(clock.now()), unlocked=True, idle_sec=0, groups_running=set(), is_weekend=False,
+                quota={"weekday_min": 60, "weekend_min": 60, "groups": {}})
+    loop.st.tick(1, **tick)
+    srv.elsewhere = {"used_sec": 1800, "groups_sec": {}, "bonus_min": 0, "no_limit": False}
+    asyncio.run(loop.run_once())
+    assert loop.st.tick(1, **tick).remaining_sec == 3600 - 1800 - 2
+    srv.elsewhere = None  # a server without this field
+    asyncio.run(loop.run_once())
+    assert loop.online
+
+
+def test_uninstall_tells_a_locked_try_from_a_wrong_password(store):
+    async def go(status):
+        api = ApiClient(CFG, store, mkclient(lambda r: httpx.Response(status, json={"detail": "x"})))
+        api.access = "a"
+        return await api.uninstall("sai")
+    assert asyncio.run(go(403)) == {"ok": False}
+    for status in (423, 429):
+        r = asyncio.run(go(status))
+        assert r["ok"] is False and "15 phút" in r["message"]

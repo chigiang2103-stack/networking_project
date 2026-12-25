@@ -25,6 +25,10 @@ class ScreenTime:
         self.warned: list[int] = list(s.get("warned", []))
         self.grace_sec: float = s.get("grace_sec", 0.0)
         self._limit_sec = s.get("limit_sec")  # last known total limit, for add_bonus bookkeeping
+        # today's use and granted minutes on the child's other computers, from the server: limits are per child
+        self.else_used: float = s.get("else_used", 0.0)
+        self.else_bonus: float = s.get("else_bonus", 0.0)
+        self.else_groups: dict[str, float] = dict(s.get("else_groups", {}))
         self.no_limit_day: str | None = s.get("no_limit_day")  # lift_limit: the VN day with no limit
 
     @property
@@ -34,7 +38,8 @@ class ScreenTime:
     def to_state(self) -> dict:
         return {"day": self.day, "used_sec": self.used_sec, "group_used": dict(self.group_used),
                 "bonus_sec": self.bonus_sec, "warned": list(self.warned),
-                "grace_sec": self.grace_sec, "limit_sec": self._limit_sec, "no_limit_day": self.no_limit_day}
+                "grace_sec": self.grace_sec, "limit_sec": self._limit_sec, "no_limit_day": self.no_limit_day,
+                "else_used": self.else_used, "else_bonus": self.else_bonus, "else_groups": dict(self.else_groups)}
 
     def lift_limit(self, day: date) -> None:
         """lift_limit command: no time limits (total or group) for the rest of that Vietnam day."""
@@ -44,8 +49,27 @@ class ScreenTime:
     def add_bonus(self, minutes: float) -> None:
         """add_minutes command: extend today's total quota; re-arms warnings now out of range."""
         self.bonus_sec += minutes * 60
+        self._rearm()
+
+    def set_elsewhere(self, day: date, used_sec: int = 0, groups_sec: dict | None = None, bonus_min: int = 0,
+                      no_limit: bool = False) -> None:
+        """Heartbeat answer about the child's other computers.
+        shortcut: a computer without network only knows the last answer; nothing better is possible offline."""
+        if self.day != day.isoformat():
+            return  # around midnight: the next heartbeat brings the new day's numbers
+        self.else_used, self.else_bonus, self.else_groups = used_sec, bonus_min * 60, dict(groups_sec or {})
+        if no_limit:
+            self.lift_limit(day)
+        self._rearm()
+
+    def _total(self, limit_sec: float) -> float:
+        """Seconds this computer may be used today."""
+        return limit_sec + self.bonus_sec + self.else_bonus - self.else_used
+
+    def _rearm(self) -> None:
+        """The time left changed from outside: warnings now out of range may be given again."""
         if self._limit_sec is not None:
-            remaining = self._limit_sec + self.bonus_sec - self.used_sec
+            remaining = self._total(self._limit_sec) - self.used_sec
             self.warned = [m for m in self.warned if remaining <= m * 60]
             if remaining > 0:
                 self.grace_sec = 0.0
@@ -63,7 +87,7 @@ class ScreenTime:
             return TickResult("ok", None)
         limit = quota["weekend_min" if is_weekend else "weekday_min"] * 60
         self._limit_sec = limit
-        total = limit + self.bonus_sec
+        total = self._total(limit)
         if total - self.used_sec <= 0:
             self.grace_sec += delta_sec  # grace runs on elapsed time, idle or not
         elif unlocked and idle_sec < IDLE_LIMIT_SEC:
@@ -79,5 +103,5 @@ class ScreenTime:
         else:
             state = "locked" if self.grace_sec >= GRACE_SEC else "grace"
         blocked = {g for g, m in quota.get("groups", {}).items()
-                   if m is not None and self.group_used.get(g, 0.0) >= m * 60}
+                   if m is not None and self.group_used.get(g, 0.0) + self.else_groups.get(g, 0.0) >= m * 60}
         return TickResult(state, int(max(0, remaining)), warnings, blocked)

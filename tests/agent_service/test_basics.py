@@ -117,3 +117,16 @@ def test_granted_time_is_on_disk_before_the_command_counts_as_done(store, events
     st = ScreenTime({"day": "2026-11-11"})
     CommandHandler(store, st, events).handle({"cmd_id": 1, "type": "add_minutes", "minutes": 5})
     assert store.load_screentime("2026-11-11")["bonus_sec"] == 300  # a crash now must not lose it
+
+
+def test_time_from_other_computers_survives_a_restart(store):
+    from datetime import date
+    from ogk_core.screentime import ScreenTime
+    day, quota = date(2026, 11, 11), {"weekday_min": 3, "weekend_min": 3, "groups": {"game": 1}}
+    tick = dict(day=day, unlocked=True, idle_sec=0, groups_running=set(), quota=quota, is_weekend=False)
+    st = ScreenTime()
+    st.tick(1, **tick)
+    st.set_elsewhere(day, used_sec=170, groups_sec={"game": 60}, bonus_min=1)
+    store.save_screentime(st.to_state())
+    again = ScreenTime(store.load_screentime(day.isoformat())).tick(1, **tick)
+    assert again.remaining_sec == 180 + 60 - 170 - 2 and again.blocked_groups == {"game"}

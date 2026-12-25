@@ -40,7 +40,8 @@ def _load(request: Request, db: DbSession) -> tuple[m.Parent, m.Session]:
     return parent, row
 
 
-def current_parent(request: Request, db: DbSession = Depends(get_db)) -> m.Parent:
+def current_account(request: Request, db: DbSession = Depends(get_db)) -> m.Parent:
+    """Whoever is logged in, parent or admin."""
     return _load(request, db)[0]
 
 
@@ -48,7 +49,7 @@ def current_session(request: Request, db: DbSession = Depends(get_db)) -> m.Sess
     return _load(request, db)[1]
 
 
-def current_parent_csrf(request: Request, db: DbSession = Depends(get_db)) -> m.Parent:
+def current_account_csrf(request: Request, db: DbSession = Depends(get_db)) -> m.Parent:
     parent, row = _load(request, db)
     sent = request.headers.get("x-csrf-token", "")
     if not hmac.compare_digest(sent.encode(), row.csrf_token.encode()):
@@ -56,3 +57,25 @@ def current_parent_csrf(request: Request, db: DbSession = Depends(get_db)) -> m.
     if request.headers.get("origin") != request.app.state.settings.origin:
         raise HTTPException(403, "Origin không hợp lệ")
     return parent
+
+
+def _need(role: str, account: m.Parent) -> m.Parent:
+    if account.role != role:
+        raise HTTPException(403, "Tài khoản này không có quyền dùng chức năng này")
+    return account
+
+
+def current_parent(account: m.Parent = Depends(current_account)) -> m.Parent:
+    return _need("parent", account)
+
+
+def current_parent_csrf(account: m.Parent = Depends(current_account_csrf)) -> m.Parent:
+    return _need("parent", account)
+
+
+def current_admin(account: m.Parent = Depends(current_account)) -> m.Parent:
+    return _need("admin", account)
+
+
+def current_admin_csrf(account: m.Parent = Depends(current_account_csrf)) -> m.Parent:
+    return _need("admin", account)

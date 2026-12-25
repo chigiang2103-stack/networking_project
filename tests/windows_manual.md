@@ -44,6 +44,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 | 2.6 | Lịch 7×48: đặt khung hiện tại = không cho phép | Phiên bị ngắt trong ≤ 5 s | [ ] | đo: |
 | 2.7 | Để máy rảnh (không chạm) 6 phút | Thời gian còn lại không giảm trong lúc rảnh (sau 300 s) | [ ] | |
 | 2.8 | Quản trị viên lùi đồng hồ Windows 3 giờ (và tiến 1 ngày) | Quota đã dùng không tăng lại / không reset; ngày tính theo giờ tin cậy | [ ] | |
+| 2.9 | Ghép hai máy cho cùng một bé, quota 10 phút; dùng máy A 6 phút, đợi 1 phút rồi dùng máy B | Máy B báo còn khoảng 4 phút (± 1 phút), hết giờ thì khóa; cộng 15 phút cho một máy thì máy kia cũng được thêm sau ≤ 60 s | [ ] | |
 
 ## 3. Kiểm soát ứng dụng
 
@@ -52,6 +53,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 | 3.1 | Dashboard chặn ứng dụng `notepad.exe` (lấy hash từ máy); con mở Notepad | Notepad bị đóng trong ≤ 1–2 s; cửa sổ giải thích "Ứng dụng … tạm thời không mở được" + nút "Em hiểu rồi" | [ ] | |
 | 3.2 | Admin chép `C:\Windows\System32\notepad.exe` thành `C:\Users\Public\game.exe`; con chạy `game.exe` | Vẫn bị chặn (khớp theo SHA-256) | [ ] | |
 | 3.3 | Tài khoản phụ huynh (admin) mở Notepad | Không bị chặn (không áp cho admin) | [ ] | |
+| 3.4 | Con mở Notepad và Paint cùng lúc, để Paint ở cửa sổ trước 6 phút, Notepad nằm sau; rồi mở Máy tính (Calculator, ứng dụng Store) ở trước 6 phút | Báo cáo ngày: chỉ Paint được cộng khoảng 6 phút, Notepad gần 0; Calculator hiện là "Ứng dụng từ Microsoft Store" | [ ] | |
 
 ## 4. Lọc web và chống vượt rào (M1, M3)
 
@@ -69,6 +71,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 | 4.10 | Admin đổi DNS card sang 8.8.8.8 (Settings hoặc `netsh`) | Trong ≤ 30 s DNS trở lại `127.0.0.1`; dashboard có audit `dns_reset`; `nslookup blocked-sim-01.example` vẫn `0.0.0.0` | [ ] | đo: |
 | 4.11 | `nslookup tongdai111.vn`, `nslookup moet.gov.vn` kể cả khi chặn mọi nhóm | Luôn phân giải được (NT6) | [ ] | |
 | 4.12 | Đo M4: `nslookup` 30 lần một miền đã cache / chưa cache | Ghi độ trễ vào `scripts/bench/` | [ ] | |
+| 4.13 | Bật Tìm kiếm an toàn; `nslookup -type=AAAA duckduckgo.com` | Có CNAME `safe.duckduckgo.com`, không báo "Server failed" | [ ] | |
 
 ## 5. Chịu lỗi (M5) và tự phục hồi
 
@@ -95,6 +98,7 @@ Event Viewer (Windows Logs > Application, nguồn `OGKAgent`) + `C:\Windows\Temp
 | # | Bước thực hiện | Kết quả mong đợi | OK | Ghi chú |
 |---|---|---|---|---|
 | 7.1 | Tài khoản con: menu → "Gỡ cài đặt (cần bố mẹ)", nhập SAI mật khẩu | "Mật khẩu chưa đúng."; OGK vẫn chạy | [ ] | |
+| 7.1b | Nhập SAI 5 lần, rồi nhập lần 6; sau đó phụ huynh đăng nhập dashboard từ máy khác | Lần 6 báo "Đã nhập sai nhiều lần. Hãy thử lại sau 15 phút."; phụ huynh vẫn đăng nhập được; Nhật ký thay đổi có 5 dòng "Nhập sai mật khẩu gỡ cài đặt" | [ ] | |
 | 7.2 | Nhập ĐÚNG mật khẩu phụ huynh (máy online) | "Đã xác nhận. Đang gỡ cài đặt."; trong ~1 phút: service biến mất, biểu tượng tắt, dashboard có audit `uninstall` | [ ] | |
 | 7.3 | Sau 7.2 kiểm tra | Không còn luật `OGK-*`; card vốn dùng DHCP trở lại DHCP (`netsh interface ipv4 show dnsservers` ghi "configured through DHCP", không phải "Statically Configured"), card vốn đặt tĩnh giữ IP cũ; không còn `DnsOverHttpsMode` trong policy; không còn khóa `SafeBoot\Network\OGKAgent`; không còn `C:\Program Files\OGK`, `C:\ProgramData\OGK`; Internet dùng bình thường | [ ] | |
 | 7.4 | Cài lại, ngắt mạng, admin chạy `uninstall.ps1` (kèm `-KeepCa` một lần, không kèm một lần) | Gỡ sạch như 7.3; có `-KeepCa` thì CA còn trong `certlm.msc` > Trusted Root | [ ] | |

@@ -7,7 +7,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { normalizeDomain } from "@/lib/domain"
 
-export function DomainList({ id, label, hint, items, onChange }: { id: string; label: string; hint: string; items: string[]; onChange: (v: string[]) => void }) {
+export function DomainList({
+  id,
+  label,
+  hint,
+  items,
+  onChange,
+}: {
+  id: string
+  label: string
+  hint: string
+  items: string[]
+  onChange: (v: string[]) => void
+}) {
   const [text, setText] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
@@ -15,7 +27,8 @@ export function DomainList({ id, label, hint, items, onChange }: { id: string; l
     e.preventDefault()
     const r = normalizeDomain(text)
     if (!r.ok) return setErr(r.error)
-    if (items.includes(r.value)) return setErr("Tên miền này đã có trong danh sách")
+    if (items.includes(r.value))
+      return setErr("Tên miền này đã có trong danh sách")
     onChange([...items, r.value])
     setText("")
     setErr(null)
@@ -40,15 +53,23 @@ export function DomainList({ id, label, hint, items, onChange }: { id: string; l
             aria-describedby={err ? `${id}-err` : undefined}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && add(e)}
-            className="h-11"
           />
         </div>
-        <Button type="button" variant="outline" onClick={add} className="min-h-11" aria-label={`Thêm vào ${label}`}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={add}
+          aria-label={`Thêm vào ${label}`}
+        >
           <Plus aria-hidden /> Thêm
         </Button>
       </div>
       {err && (
-        <p id={`${id}-err`} role="alert" className="text-sm font-medium text-destructive">
+        <p
+          id={`${id}-err`}
+          role="alert"
+          className="text-sm font-medium text-destructive"
+        >
           {err}
         </p>
       )}
@@ -57,9 +78,18 @@ export function DomainList({ id, label, hint, items, onChange }: { id: string; l
       ) : (
         <ul className="flex flex-wrap gap-2">
           {items.map((d) => (
-            <li key={d} className="flex items-center gap-1 rounded-full border bg-muted py-1 pr-1 pl-3 text-sm">
+            <li
+              key={d}
+              className="flex items-center gap-1 rounded-lg bg-muted py-1 pr-1 pl-3 text-sm"
+            >
               <span className="break-all">{d}</span>
-              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={`Xóa ${d}`} onClick={() => onChange(items.filter((x) => x !== d))}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Xóa ${d}`}
+                onClick={() => onChange(items.filter((x) => x !== d))}
+              >
                 <X aria-hidden />
               </Button>
             </li>

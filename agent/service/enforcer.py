@@ -18,6 +18,10 @@ SCHEDULE_GRACE_SEC = 2  # grace + LOCK_DELAY_TICKS must stay within 5 ticks (spe
 LOCK_DELAY_TICKS = 2  # the notice goes out first so the child sees why the screen locks
 SAVE_EVERY_SEC = 10
 NOTICE_GAP_SEC = 60
+APP_FLUSH_SEC = 300  # app minutes reach the report at most this late
+# Windows' own surfaces: having them in front is not "using an app"
+SHELL_APPS = frozenset({"explorer.exe", "lockapp.exe", "logonui.exe", "searchhost.exe", "searchapp.exe",
+                        "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe"})
 
 
 class IdleTracker:
@@ -26,14 +30,23 @@ class IdleTracker:
     def __init__(self, monotonic=time.monotonic):
         self._mono, self._lock = monotonic, threading.Lock()
         self._value, self._at, self._last_input = 0.0, None, float("-inf")
+        self._fg: int | None = None
 
-    def report(self, idle_sec: float) -> None:
+    def report(self, idle_sec: float, fg_pid: int | None = None) -> None:
         with self._lock:
             now = self._mono()
             # the moment of the last input never moves backwards, so a report claiming more idle
             # time than has passed since an earlier report is clamped (forged /idle, see THREATMODEL)
             self._last_input = max(self._last_input, now - float(idle_sec))
             self._value, self._at = now - self._last_input, now
+            self._fg = fg_pid
+
+    def foreground(self) -> int | None:
+        """pid of the window in front, from the latest report; None when unknown or the tray went silent."""
+        with self._lock:
+            if self._at is None or self._mono() - self._at > IDLE_STALE_SEC:
+                return None
+            return self._fg
 
     def get(self) -> float:
         with self._lock:
@@ -51,7 +64,9 @@ class Enforcer:
         self.idle, self.paused, self._mono = idle, paused, monotonic
         self._last_tick: float | None = None
         self._last_save = -1e18
-        self._known: dict[int, dict] = {}  # pid -> {name, group, start, relevant, killed}
+        self._known: dict[int, dict] = {}  # pid -> {name, group, blocked, killed, …}
+        self._app_use: dict[str, float] = {}  # app name -> seconds in front, not reported yet
+        self._app_use_age = 0.0
         self._hash_cache: dict[tuple, str | None] = {}
         self._hash_jobs: dict[tuple, object] = {}
         self._policy_ver = None
@@ -98,18 +113,11 @@ class Enforcer:
                 del self._hash_jobs[key]
                 self._hash_cache[key] = fut.result()
 
-    @staticmethod
-    def _relevant(name: str, sha: str | None, group: str | None, policy: dict) -> bool:
-        apps = policy["apps"]
-        rules = apps.get("block", []) + apps.get("allow", [])
-        return group is not None or any(
-            r.get("name", "").lower() == name or (sha and r.get("sha256") == sha) for r in rules)
-
     def _evaluate(self, pid: int, ent: dict, policy: dict) -> None:
         """(Re)decide one process; used on first sight, on policy change and when its hash arrives."""
         sha = self._hash_cache.get(ent["key"]) if ent["key"] else None
         d = app_rules.match_app(ent["name"], sha, policy, ent["exe"])
-        ent["group"], ent["relevant"] = d.group, self._relevant(ent["name"], sha, d.group, policy)
+        ent["group"] = d.group
         if d.blocked and not ent["blocked"]:
             ent["blocked"] = True
             self.events.record("blocked_app", ent["name"])
@@ -120,13 +128,9 @@ class Enforcer:
                 subject=ent["name"], can_appeal=False, key=f"app:{ent['name']}", min_interval=NOTICE_GAP_SEC)
         elif not d.blocked:
             ent["blocked"] = False
-        if ent["relevant"] and not ent["blocked"] and not ent["started"]:
-            ent["started"] = True
-            self.events.record("app_start", ent["name"])
 
     def _scan(self, sids: list[int], policy: dict) -> set[str]:
         """Update the process table; kill blocked apps; return groups currently running."""
-        now = self._mono()
         self._collect_hashes()
         version = policy.get("version")
         reeval = version != self._policy_ver
@@ -141,9 +145,8 @@ class Enforcer:
                     key = self._hash_key(p) if hashing else None
                     if key:
                         self._request_hash(key)
-                    ent = self._known[p.pid] = {"name": p.name.lower(), "group": None, "start": now,
-                                                "killed": False, "blocked": False, "relevant": False,
-                                                "started": False, "key": key, "exe": p.exe}
+                    ent = self._known[p.pid] = {"name": p.name.lower(), "group": None, "killed": False,
+                                                "blocked": False, "key": key, "exe": p.exe}
                     self._evaluate(p.pid, ent, policy)
                 elif reeval or (ent["key"] and ent["key"] in self._hash_cache and not ent.get("hashed")):
                     if hashing and ent["key"] is None:  # first seen when no rule needed a hash
@@ -156,10 +159,26 @@ class Enforcer:
                     self.a.kill_tree(p.pid)  # retried every tick while the pid is still alive
                     ent["killed"] = True
         for pid in [k for k in self._known if k not in seen]:
-            ent = self._known.pop(pid)
-            if ent["started"] and not ent["blocked"]:
-                self.events.record("app_stop", ent["name"], min(int(now - ent["start"]), 86400))
+            del self._known[pid]
         return {e["group"] for e in self._known.values() if e["group"] and not e["killed"]}
+
+    def _count_app_use(self, delta: float, in_use: bool) -> None:
+        """Seconds per app for the report: only the window in front while the child is at the computer."""
+        # shortcut: Store (UWP) apps all show up as applicationframehost.exe; look up the hosted window in the
+        # tray if the family uses many of them
+        ent = self._known.get(self.idle.foreground()) if in_use else None
+        if ent and not ent["killed"] and ent["name"] not in SHELL_APPS:
+            if ent["name"] not in self._app_use:
+                self.events.record("app_start", ent["name"])
+            self._app_use[ent["name"]] = self._app_use.get(ent["name"], 0.0) + delta
+        self._app_use_age += delta
+        if not in_use or self._app_use_age >= APP_FLUSH_SEC:
+            self.flush_app_use()
+
+    def flush_app_use(self) -> None:
+        for name, sec in self._app_use.items():
+            self.events.record("app_stop", name, round(sec))
+        self._app_use, self._app_use_age = {}, 0.0
 
     def _kill_groups(self, groups: set[str], policy: dict, closed: set[str] = frozenset()) -> None:
         """Close apps of groups whose budget is used up or whose window is closed right now."""
@@ -191,6 +210,7 @@ class Enforcer:
         delta = 0.0 if self._last_tick is None else min(max(now_m - self._last_tick, 0.0), 10.0)
         self._last_tick = now_m
         if self.paused():
+            self.flush_app_use()
             self.status_info = {"remaining_sec": None, "state": "paused", "grace_left_sec": None}
             return
         policy = self.policy.effective()
@@ -199,7 +219,9 @@ class Enforcer:
         kids = [s for s in self.a.sessions() if not s.is_admin]  # admin = parent, never touched
         groups = self._scan([s.session_id for s in kids], policy) | self.web_groups()
         unlocked = any(not s.locked for s in kids)
-        res = self.st.tick(delta, day=vn_day(now), unlocked=unlocked, idle_sec=self.idle.get(),
+        idle_sec = self.idle.get()
+        self._count_app_use(delta, unlocked and idle_sec < IDLE_LIMIT_SEC)
+        res = self.st.tick(delta, day=vn_day(now), unlocked=unlocked, idle_sec=idle_sec,
                            groups_running=groups, quota=policy["quota"],
                            is_weekend=schedule.is_weekend(local))
         for w in res.warnings:
@@ -275,6 +297,8 @@ class Enforcer:
             self.store.set_last_trusted(now.isoformat(timespec="seconds") + "Z")
 
     def heartbeat_state(self) -> str:
+        if self.paused():
+            return "paused"
         if self.status_info["state"] == "locked":
             return "locked"
         return "idle" if self.idle.get() >= IDLE_LIMIT_SEC else "active"

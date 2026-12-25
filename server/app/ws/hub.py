@@ -2,9 +2,8 @@ import asyncio
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from .. import models as m
 from ..clock import utcnow
-from ..security import tokens
+from ..security.device_auth import device_for_token
 from ..services import commands
 
 
@@ -62,13 +61,9 @@ router = APIRouter()
 
 
 def _authenticate(app, token: str) -> int | None:
-    try:
-        claims = tokens.verify(app.state.settings.jwt_sk, token, "device")
-    except tokens.TokenError:
-        return None
     with app.state.SessionLocal() as db:
-        dev = db.get(m.Device, int(claims["sub"]))
-        return dev.id if dev is not None and dev.revoked_at is None else None
+        dev = device_for_token(db, app.state.settings.jwt_sk, token)
+        return dev.id if dev is not None else None
 
 
 @router.websocket("/ws/device")

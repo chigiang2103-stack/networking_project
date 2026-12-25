@@ -168,20 +168,70 @@ def test_group_budget_exhausted_kills_group(env, adapter, store, fc, notices):
     enf.policy._default["apps"] = {"block": [], "allow": [], "group_of": {sha: "game"}}
     adapter.add_proc(20, "g.exe", exe=exe)
     run(enf, fc, 70)
-    assert 20 in adapter.killed and "app_start" in types(store)
+    assert 20 in adapter.killed
     assert any(n["kind"] == "blocked_app" for n in notices.drain())
 
 
-def test_app_start_stop_only_for_relevant(env, adapter, store, fc):
-    enf, *_ = env({"apps": {"block": [], "allow": [{"name": "calc.exe"}], "group_of": {}}})
+def use(enf, idle, fc, pid, sec, away=False):
+    """Window `pid` is in front for `sec` seconds; the tray reports every 5 s. away: nobody touches the computer."""
+    for i in range(sec):
+        if i % 5 == 0:
+            idle.report(i if away else 0, pid)
+        run(enf, fc, 1)
+
+
+def app_seconds(store):
+    out = {}
+    for e in store.pending_events(1000):
+        if e["type"] == "app_stop":
+            out[e["subject"]] = out.get(e["subject"], 0) + e["duration_sec"]
+    return out
+
+
+def test_app_time_counts_only_the_window_in_front_even_without_rules(env, adapter, store, fc):
+    enf, _, _, idle = env()  # no app rule at all: the report must still name what was used
     adapter.add_proc(1, "svchost.exe")
-    adapter.add_proc(2, "calc.exe")
-    run(enf, fc, 2)
-    adapter.procs[1] = []
-    run(enf, fc, 1)
-    evs = store.pending_events(100)
-    assert [(e["type"], e["subject"]) for e in evs] == [("app_start", "calc.exe"), ("app_stop", "calc.exe")]
-    assert evs[1]["duration_sec"] >= 1
+    adapter.add_proc(2, "Paint.exe")
+    adapter.add_proc(3, "chrome.exe")
+    adapter.add_proc(4, "chrome.exe")  # helper process of the same browser: not a second app
+    use(enf, idle, fc, 2, 60)
+    use(enf, idle, fc, 3, 30)
+    enf.flush_app_use()
+    got = app_seconds(store)
+    assert set(got) == {"paint.exe", "chrome.exe"}
+    assert got["paint.exe"] == pytest.approx(60, abs=1) and got["chrome.exe"] == pytest.approx(30, abs=1)
+    assert types(store).count("app_start") == 2
+
+
+def test_app_time_stops_while_locked_or_idle(env, adapter, store, fc):
+    enf, _, _, idle = env()
+    adapter.add_proc(2, "game.exe")
+    use(enf, idle, fc, 2, 60)
+    adapter.session_list = [SessionInfo(1, "kid", False, True)]  # screen locked, the game keeps running
+    use(enf, idle, fc, 2, 600)
+    assert app_seconds(store)["game.exe"] == pytest.approx(60, abs=1)
+    adapter.session_list = [SessionInfo(1, "kid", False, False)]
+    use(enf, idle, fc, 2, 900, away=True)  # counts for 5 minutes like the daily quota does, then stops
+    assert app_seconds(store)["game.exe"] == pytest.approx(60 + 300, abs=6)
+
+
+def test_app_time_reaches_the_report_within_five_minutes(env, adapter, store, fc):
+    enf, _, _, idle = env()
+    adapter.add_proc(2, "game.exe")
+    use(enf, idle, fc, 2, 302)
+    assert app_seconds(store)["game.exe"] == pytest.approx(300, abs=2)
+
+
+def test_app_time_ignores_shell_unknown_pid_and_silent_tray(env, adapter, store, fc):
+    enf, _, _, idle = env()
+    adapter.add_proc(1, "explorer.exe")
+    adapter.add_proc(2, "game.exe")
+    use(enf, idle, fc, 1, 20)
+    use(enf, idle, fc, 999, 20)  # forged or already closed
+    idle.report(0, 2)
+    run(enf, fc, 100)  # the tray went silent after one report
+    enf.flush_app_use()
+    assert set(app_seconds(store)) == {"game.exe"} and app_seconds(store)["game.exe"] <= 16
 
 
 def test_notice_precedes_disconnect_by_two_ticks(env, adapter, fc, notices):
@@ -225,17 +275,6 @@ def test_no_hashing_without_sha_rules(env, adapter, fc, monkeypatch):
     adapter.add_proc(1, "a.exe", exe=adapter.data_dir() + "/a.exe")
     run(enf, fc, 3)
     assert calls == []
-
-
-def test_app_stop_duration_clamped(env, adapter, store, fc):
-    enf, *_ = env({"apps": {"block": [], "allow": [{"name": "calc.exe"}], "group_of": {}}})
-    adapter.add_proc(2, "calc.exe")
-    run(enf, fc, 1)
-    fc.mono += 200000
-    adapter.procs[1] = []
-    enf.tick()
-    stop = [e for e in store.pending_events() if e["type"] == "app_stop"][0]
-    assert stop["duration_sec"] == 86400
 
 
 def test_schedule_warning_repeats_after_other_lock(env, adapter, fc, notices):
@@ -317,3 +356,10 @@ def test_blocked_game_renamed_to_explorer_is_killed(env, adapter, fc, tmp_path):
     adapter.add_proc(10, "explorer.exe", exe=str(game))
     run(enf, fc, 2)
     assert 10 in adapter.killed
+
+
+def test_heartbeat_says_when_control_is_paused(env, adapter):
+    enf, *_ = env()
+    assert enf.heartbeat_state() == "active"
+    enf.paused = lambda: True
+    assert enf.heartbeat_state() == "paused"

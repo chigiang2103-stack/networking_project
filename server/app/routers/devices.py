@@ -19,7 +19,7 @@ def _iso(t):
 def list_devices(child_id: int, parent=Depends(current_parent), db: DbSession = Depends(get_db)):
     children.get_child(db, parent.id, child_id)
     return [{"id": d.id, "name": d.name, "last_seen": _iso(d.last_seen),
-             "applied_version": d.applied_version, "clock_skew_sec": d.clock_skew_sec,
+             "applied_version": d.applied_version, "clock_skew_sec": d.clock_skew_sec, "paused": d.paused,
              "revoked": d.revoked_at is not None}
             for d in enrollment.list_devices(db, child_id)]
 

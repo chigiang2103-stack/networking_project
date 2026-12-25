@@ -120,14 +120,14 @@ class ApiClient:
             try:
                 r = await self._send("POST", "/api/device/token/refresh", {"refresh_token": rt}, auth=False)
             except httpx.TransportError:
-                # not retried: if the server rotated but the reply was lost, a second try would be a
-                # "reuse" and get the device revoked. Known limit: such a lost reply still strands the old token.
+                # if the server rotated but the reply was lost, next round's retry with the same token is
+                # accepted: the server only treats it as a reuse once the new access token has been used
                 log.warning("refresh request failed on the network; will try again next round")
                 raise
             if r.status_code == 200:
                 d = r.json()
+                self.store.set_secret("refresh_token", d["refresh_token"])  # saved before the pair is ever used
                 self.access = d["access_token"]
-                self.store.set_secret("refresh_token", d["refresh_token"])
                 return True
             if r.status_code in (400, 401, 403):
                 self.revoked = True
@@ -182,4 +182,6 @@ class ApiClient:
         r = await self._call("POST", "/api/device/uninstall", {"parent_password": parent_password})
         if r.status_code == 403:
             return {"ok": False}
+        if r.status_code in (423, 429):
+            return {"ok": False, "message": "Đã nhập sai nhiều lần. Hãy thử lại sau 15 phút."}
         return self._ok(r).json()

@@ -144,9 +144,11 @@ class Agent:
     """The real agent service components wired like AgentRuntime, minus netguard, on a background loop."""
 
     def __init__(self, server: Server, tmp: Path, *, ws=True, dns=False, upstreams=None,
-                 sync_interval=30.0, enf_interval=0.1):
+                 sync_interval=30.0, enf_interval=0.1, guid=None):
         (tmp / "agent-data").mkdir()
         self.server, self.adapter = server, FakeWinAdapter(str(tmp / "agent-data"))
+        if guid:  # another physical machine
+            self.adapter.machine_guid = lambda: guid
         assets = tmp / "assets"
         assets.mkdir()
         for f in ("default_policy.json", "categories.csv"):

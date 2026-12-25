@@ -2,20 +2,103 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { ChevronRight, LogOut, Plus } from "lucide-react"
-import { useParent } from "@/components/glass/parent-context"
-import { GlassLogo, GlassStage } from "@/components/glass/stage"
+import { ChevronRight, Plus } from "lucide-react"
 import { toast } from "sonner"
+import { DayStrip } from "@/components/day-strip"
+import { PasswordForm } from "@/components/password-form"
+import { TopBar } from "@/components/shell/top-bar"
+import { Empty, Gate } from "@/components/states"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Empty, Gate } from "@/components/states"
 import { useLoad } from "@/hooks/use-load"
+import { useNow } from "@/hooks/use-now"
 import { api, errText, send } from "@/lib/api"
-import type { Child } from "@/lib/types"
+import { pausedDevices } from "@/lib/devices"
+import { dayState, vnMinute, vnSlot } from "@/lib/schedule"
+import { formatMinutes } from "@/lib/time"
+import type { Child, Device, Policy, Report } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+type Row = {
+  child: Child
+  policy: Policy
+  today: Report
+  devices: Device[]
+}
+
+/** One line per child, with that child's day drawn on it. */
+function ChildRow({ child, policy, today, devices }: Row) {
+  const now = useNow()
+  const minute = vnMinute(now)
+  const row = policy.body.schedule[vnSlot(now).day] ?? ""
+  const paused = pausedDevices(devices, now.getTime()).length > 0
+  const limit = today.limit_today_sec
+  const used = today.days.at(-1)?.used_sec ?? 0
+  const s = dayState(
+    row,
+    minute,
+    limit === null ? null : Math.max(0, limit - used)
+  )
+  const text = {
+    open: `Còn ${formatMinutes("minutes" in s ? s.minutes : 0)}`,
+    wait: `Mở lại lúc ${"opens" in s ? s.opens : ""}`,
+    over: "Đã qua giờ dùng máy",
+    spent: "Đã dùng hết hôm nay",
+  }[s.kind]
+  return (
+    <li>
+      <Link
+        href={`/children/${child.id}`}
+        className="group block px-5 py-5 transition-colors duration-150 first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60 focus-visible:bg-muted focus-visible:outline-none"
+      >
+        <span className="flex items-baseline gap-3">
+          <span className="min-w-0 truncate text-base font-semibold">
+            Bé {child.nickname}
+          </span>
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {now.getFullYear() - child.birth_year} tuổi
+          </span>
+          <span
+            className={cn(
+              "ml-auto shrink-0 text-sm tabular-nums",
+              paused && "font-medium text-destructive"
+            )}
+          >
+            {paused ? "OGK đang tạm ngưng" : text}
+          </span>
+          <ChevronRight
+            className="size-4 shrink-0 self-center text-muted-foreground"
+            aria-hidden
+          />
+        </span>
+        <span className="mt-4 block">
+          <DayStrip
+            row={row}
+            use={today.use_by_slot}
+            minute={minute}
+            size="sm"
+          />
+        </span>
+      </Link>
+    </li>
+  )
+}
 
 export default function ChildrenPage() {
-  const parent = useParent()
-  const list = useLoad(() => api<Child[]>("/api/children"), [])
+  const list = useLoad(async () => {
+    const children = await api<Child[]>("/api/children")
+    return Promise.all(
+      children.map(async (child): Promise<Row> => {
+        const [policy, today, devices] = await Promise.all([
+          api<Policy>(`/api/children/${child.id}/policy`),
+          api<Report>(`/api/children/${child.id}/reports?range=day`),
+          api<Device[]>(`/api/children/${child.id}/devices`),
+        ])
+        return { child, policy, today, devices }
+      })
+    )
+  }, [])
   const [nickname, setNickname] = useState("")
   const [year, setYear] = useState("")
   const [busy, setBusy] = useState(false)
@@ -25,11 +108,14 @@ export default function ChildrenPage() {
     e.preventDefault()
     setBusy(true)
     try {
-      await send<Child>("/api/children", "POST", { nickname: nickname.trim(), birth_year: Number(year) })
+      await send<Child>("/api/children", "POST", {
+        nickname: nickname.trim(),
+        birth_year: Number(year),
+      })
       setNickname("")
       setYear("")
       list.reload()
-      toast.success("Đã thêm trẻ")
+      toast.success("Đã thêm bé")
     } catch (err) {
       toast.error(errText(err))
     } finally {
@@ -38,69 +124,80 @@ export default function ChildrenPage() {
   }
 
   return (
-    <GlassStage>
-      <main className="g-center">
-        <section className="g-hero">
-          <span className="g-chip g-glass g-sheen">Người Bạn Đồng Hành · Gia đình</span>
-          <h1 className="g-h1">
-            <span className="ln">
-              <span>Các con</span>
-            </span>
-            <span className="ln">
-              <span>của bạn</span>
-            </span>
+    <div className="min-h-dvh">
+      <TopBar />
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-12 px-4 py-10 sm:px-6 lg:py-16">
+        <section aria-labelledby="kids-h">
+          <h1 id="kids-h" className="text-2xl font-semibold">
+            Hôm nay của các con
           </h1>
-          <p className="g-blurb">Chọn một bé để xem hôm nay, duyệt yêu cầu và chỉnh luật dùng máy.</p>
-        </section>
-        <div className="g-panel g-card big g-sheen flex flex-col gap-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <GlassLogo />
-              <span className="truncate text-sm text-[var(--ink-muted)]">{parent?.email}</span>
-            </div>
-            <button type="button" onClick={parent?.logout} className="g-btn">
-              <LogOut aria-hidden /> Đăng xuất
-            </button>
-          </div>
+          <p className="mt-2 mb-6 text-sm text-muted-foreground">
+            Phần xanh là giờ được dùng máy, vạch đứng là bây giờ. Chọn một bé để
+            xem báo cáo, trả lời yêu cầu và chỉnh luật.
+          </p>
           <Gate state={list}>
-            {(children) =>
-              children.length === 0 ? (
-                <Empty title="Chưa có bé nào" hint="Thêm biệt danh và năm sinh của bé ở dưới, rồi tạo mã ghép đôi cho máy tính của bé." />
+            {(rows) =>
+              rows.length === 0 ? (
+                <Empty
+                  title="Chưa có bé nào"
+                  hint="Thêm biệt danh và năm sinh của bé ở dưới, rồi tạo mã ghép đôi cho máy tính của bé."
+                />
               ) : (
-                <ul className="flex flex-col gap-2">
-                  {children.map((c) => (
-                    <li key={c.id}>
-                      <Link href={`/children/${c.id}`} className="group flex items-center gap-4 rounded-2xl border border-[var(--glass-border)] bg-[rgba(var(--ink-rgb),.06)] p-3 transition-colors hover:bg-[rgba(var(--ink-rgb),.12)] focus-visible:outline-2 focus-visible:outline-[var(--g-accent)]">
-                        <span aria-hidden className="g-avatar" style={{ width: 48, height: 48, fontSize: 18 }}>
-                          {c.nickname.trim().charAt(0).toUpperCase()}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-lg font-semibold">Bé {c.nickname}</span>
-                          <span className="text-sm text-[var(--ink-muted)]">Sinh năm {c.birth_year}</span>
-                        </span>
-                        <ChevronRight aria-hidden className="transition-transform group-hover:translate-x-1" />
-                      </Link>
-                    </li>
+                <ul className="divide-y rounded-xl border bg-card">
+                  {rows.map((r) => (
+                    <ChildRow key={r.child.id} {...r} />
                   ))}
                 </ul>
               )
             }
           </Gate>
-          <form onSubmit={add} className="grid gap-3 border-t border-[var(--glass-border)] pt-4 sm:grid-cols-[1fr_7rem_auto] sm:items-end" aria-label="Thêm bé">
-            <div className="flex flex-col gap-1.5">
+        </section>
+
+        <section aria-labelledby="add-h">
+          <h2 id="add-h" className="text-base font-semibold">
+            Thêm bé
+          </h2>
+          <form
+            onSubmit={add}
+            className="mt-4 grid gap-4 sm:grid-cols-[1fr_8rem_auto] sm:items-end"
+            aria-labelledby="add-h"
+          >
+            <div className="flex flex-col gap-2">
               <Label htmlFor="nick">Biệt danh</Label>
-              <Input id="nick" required maxLength={40} value={nickname} onChange={(e) => setNickname(e.target.value)} className="h-11" />
+              <Input
+                id="nick"
+                required
+                maxLength={40}
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+              />
             </div>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="year">Năm sinh</Label>
-              <Input id="year" type="number" inputMode="numeric" required min={thisYear - 17} max={thisYear} value={year} onChange={(e) => setYear(e.target.value)} className="h-11" />
+              <Input
+                id="year"
+                type="number"
+                inputMode="numeric"
+                required
+                min={thisYear - 17}
+                max={thisYear}
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              />
             </div>
-            <button type="submit" disabled={busy} className="g-btn fill justify-center" style={{ height: 44 }}>
+            <Button type="submit" disabled={busy}>
               <Plus aria-hidden /> Thêm
-            </button>
+            </Button>
           </form>
-        </div>
+        </section>
+
+        <section aria-labelledby="pw-h" className="border-t pt-8">
+          <h2 id="pw-h" className="mb-4 text-base font-semibold">
+            Mật khẩu của bạn
+          </h2>
+          <PasswordForm />
+        </section>
       </main>
-    </GlassStage>
+    </div>
   )
 }

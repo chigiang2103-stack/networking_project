@@ -1,0 +1,9 @@
+kich_ban,gio,su_kien,nguon
+mất mạng 10 phút,13:09:21,máy con liên lạc lần cuối trước khi mất mạng,nhật ký máy chủ
+mất mạng 10 phút,13:20:10,bật lại card Wi-Fi sau 600 giây,máy con
+mất mạng 10 phút,13:20:37,WebSocket nối lại,nhật ký máy chủ
+mất mạng 10 phút,13:20:52,máy con gửi bù sự kiện,nhật ký máy chủ
+máy chủ ngừng,13:25:54,yêu cầu cuối cùng trước khi máy chủ ngừng,nhật ký máy chủ
+máy chủ ngừng,13:31:14,máy chủ chạy lại,nhật ký máy chủ
+máy chủ ngừng,13:31:18,WebSocket nối lại,nhật ký máy chủ
+máy chủ ngừng,13:31:55,nhịp tim và lô sự kiện đầu tiên,nhật ký máy chủ

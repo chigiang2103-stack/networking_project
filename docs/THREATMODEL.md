@@ -1,11 +1,10 @@
-# OGK — Mô hình mối đe dọa (F5)
+# OGK: mô hình mối đe dọa
 
-Nguồn: spec `docs/superpowers/specs/2026-11-11-ogk-architecture-design.md` mục 3, 4.5, 5. Đường dẫn module lấy từ spec mục 1.
+Tài liệu gồm 13 mối đe dọa theo STRIDE và 28 mục kiểm tra chọn từ OWASP ASVS mức 1. Đây là đánh giá của nhóm, chưa có bên nào kiểm tra độc lập.
 
-> Trạng thái: tài liệu này mô tả **thiết kế**. Cột "Đã kiểm thử" và mọi nhận định "đã chống được" chưa có bằng chứng thực nghiệm cho đến khi nhóm điền các ô `[NHÓM ĐIỀN]`.
-> [NHÓM ĐIỀN: sau khi chạy `pytest` (server, agent, integration) và `tests/windows_manual.md` trên VM Windows 11, ghi vào từng dòng: tên test/bước thủ công, ngày chạy, kết quả đạt/không đạt. Không điền nếu chưa chạy.]
+Kiểm thử tự động chạy ngày 29/12/2026 trên macOS: 469 ca đều đạt ([ảnh chụp](anh/kiem-thu.png)). Những gì ghi ngày 25/12 và 29/12/2026 là thử trên laptop Windows của nhóm. Chỗ ghi "mô phỏng" chạy trên macOS với lớp Windows giả lập.
 
-## 1. Sơ đồ ranh giới tin cậy
+## 1. Ranh giới tin cậy
 
 ```
  MÁY TRẺ (Windows 11, trẻ = Standard User)
@@ -31,82 +30,73 @@ Nguồn: spec `docs/superpowers/specs/2026-11-11-ogk-architecture-design.md` m�
                        Phụ huynh (parent)      Trẻ xem /kid (child-view)
 ```
 
-Tác nhân đối kháng chính: **(A) chính trẻ** trên máy (có quyền Standard User, có thể có kiến thức kỹ thuật); **(B) người lạ trong LAN**; **(C) phụ huynh sai mục đích** (muốn dùng OGK theo dõi người lớn); **(D) phụ huynh A đối với dữ liệu phụ huynh B**.
+Nhóm xét bốn kiểu người có thể gây hại: trẻ dùng máy (tài khoản Standard User, có thể rành kỹ thuật), người lạ trong cùng mạng LAN, phụ huynh dùng OGK để theo dõi người lớn, và phụ huynh muốn xem dữ liệu của nhà khác.
 
 ## 2. Bảng STRIDE
 
-Ký hiệu: S giả mạo, T sửa đổi, R chối bỏ, I lộ thông tin, D từ chối dịch vụ, E leo quyền. "Rủi ro còn lại" là đánh giá của người soạn theo thiết kế, chưa kiểm chứng thực nghiệm.
+S giả mạo, T sửa đổi, R chối bỏ, I lộ thông tin, D từ chối dịch vụ, E leo quyền.
 
-| # | Loại | Tài sản | Tác nhân | Kịch bản tấn công (từng bước) | Biện pháp trong thiết kế (spec · module) | Rủi ro còn lại |
-|---|---|---|---|---|---|---|
-| 1 | S | Tính toàn vẹn sự kiện/báo cáo | Trẻ (A) hoặc người lạ LAN (B) | 1) Đọc cấu hình agent, thấy `server_url`. 2) Tự viết script gọi `POST /api/device/events` với dữ liệu giả để làm đẹp báo cáo. 3) Hoặc dựng server giả để agent gửi tới | Mọi API thiết bị yêu cầu JWT EdDSA 15 phút gắn `device_id`; refresh xoay vòng; agent kiểm tra pin trước mọi request, chỉ tin CA lab (spec 3.1, 5.1, 5.2 · `server/app/security/device_auth.py`, `agent/service/sync.py`). Token nằm trong `secrets` mã hóa DPAPI (`ogk_win/dpapi.py`) | Trẻ là admin cục bộ hoặc chiếm được SYSTEM thì đọc được token (xem dòng 9). Thấp với Standard User |
-| 2 | T | Chính sách trong `policy_cache` | **Trẻ (A)** | 1) Tìm `ProgramData\OGK\agent.db`. 2) Sửa `body` để bỏ chặn/tăng quota, hoặc thay bằng bản cũ nới lỏng hơn (quay lui version). 3) Khởi động lại agent | ACL thư mục `OGK` chỉ SYSTEM + Administrators ghi (`ogk_win/acl.py`); chính sách ký **Ed25519**, agent chỉ giữ public key nên không giả được kể cả khi đọc được cấu hình; chấp nhận khi chữ ký hợp lệ ∧ `child_id` khớp ∧ `version` lớn hơn bản đang giữ; sai thì giữ bản cũ + audit (spec D2, 3.2 · `ogk_core/policy.py`) | Nếu trẻ có quyền admin có thể xóa cả `agent.db` hoặc gỡ agent: ngoài khả năng phần mềm, cần Standard User |
-| 3 | T | Bộ đếm thời gian, `day_key`, lịch | **Trẻ (A)** | 1) Lùi đồng hồ Windows 3 giờ để quota "reset" hoặc để lách khung giờ. 2) Hoặc tiến đồng hồ để sang ngày mới. 3) Tắt mạng để agent không đối chiếu giờ server | `trusted_now = server_time_at_sync + (monotonic() − monotonic_at_sync)`; quota/`day_key`/lịch dùng `trusted_now`; lệch > 120s → audit `clock_tamper` + `device.clock_skew_sec`; offline khởi động lại: mốc = `max(wall_time, last_trusted_time)` (spec 3.4, M6 · `ogk_core/clock.py`) | Thấp khi agent chạy liên tục. Còn lại: tắt máy lâu khi offline rồi tiến đồng hồ (xem `BaoCaoKyThuatMang.md` M6) |
-| 4 | R | Bằng chứng ai đã sửa luật | Phụ huynh (C/D) | 1) PH đổi luật nghiêm hơn. 2) Sau đó chối là không làm / trẻ nói bị đổi mà không báo | Mỗi `PUT policy` tạo version mới bất biến, ký, ghi `audit_log` (ts, actor, **ip**, action, old_json/new_json); trẻ xem được nhật ký (NT5, spec 2.1, 3.5 · `server/app/routers/reports.py`) | Nhật ký chỉ giữ 90 ngày (D9). Người có quyền ghi DB trực tiếp vẫn sửa được (không có chuỗi băm chống sửa trong spec) |
-| 5 | I | Dữ liệu trẻ của PH khác | Phụ huynh A (D) | 1) Đăng nhập tài khoản A. 2) Gọi `GET /api/children/{id_của_B}/reports`, đổi `id` hàng loạt (IDOR). 3) Thử với `PATCH /api/requests/{id}`, `DELETE /api/devices/{id}` | Mọi hàm service nhận `owner_id` và lọc trong `WHERE`; không sở hữu → **404** (không phân biệt "không tồn tại"/"không có quyền") (spec 3.5 · `server/app/services/`). Test dự kiến: IDOR → 404 (spec 6.1) | Lỗi lập trình ở endpoint mới quên lọc `owner_id` |
-| 6 | I | File DB SQLite, bản sao lưu | Người lạ có quyền đọc file (B) | 1) Lấy được file `.db` (máy chủ bị truy cập, sao lưu để lộ). 2) Đọc dữ liệu trẻ | Tối thiểu dữ liệu (không URL/tiêu đề/nội dung); chỉ `birth_year`; `nickname_enc`, `reply_enc` AES-GCM (khóa `OGK_DATA_KEY` ngoài DB); mật khẩu argon2id; token/mã chỉ lưu băm (spec 5.2 · `security/field_crypto.py`, `passwords.py`) | `event`, `audit_log` (gồm IP) không mã hóa → lộ lịch sử sử dụng 90 ngày. Khuyến nghị mã hóa đĩa máy chủ |
-| 7 | D | Dịch vụ giám sát (DNS proxy, enforcer) | **Trẻ (A)** | 1) Mở Task Manager, "End task" tiến trình tray/service. 2) Hoặc `taskkill`, `sc stop`. 3) Hoặc kill tray để không bị tính giờ | Service chạy SYSTEM — Standard User không dừng được; Service Recovery khởi động lại sau 5s; `tray_supervisor` chạy lại tray ngay; tray bị kill chỉ làm đếm giờ chặt hơn (tray im lặng = đang dùng); tray khởi động 3 lần mà không lần nào trụ được 30 giây (kể cả khi khởi động xong rồi tự thoát) → tạm dừng kiểm soát + audit `tray_missing` + cảnh báo đỏ trên dashboard (spec 4.3, 4.5, 3.7 · `service/win_service.py`, `tray_supervisor.py`) | Thấp. Lưu ý: khi tray hỏng, agent cố ý **ngừng** kiểm soát (ưu tiên minh bạch) — đây là điểm có thể bị lợi dụng nếu trẻ làm tray không khởi động được; mức độ khả thi cần nhóm thử |
-| 8 | D | API đăng nhập, tài khoản PH | Người lạ LAN (B) | 1) Dò mật khẩu `POST /api/auth/login`. 2) Flood API làm nghẽn / khóa tài khoản PH | argon2id, ≥ 10 ký tự; 5 lần sai → khóa 15 phút; `/api/auth/*` giới hạn theo IP bằng token bucket (10 token, nạp lại 10/phút — phút đầu có thể tới khoảng 20 request; lưu trong RAM, chỉ đúng với 1 tiến trình Uvicorn); Caddy là cổng duy nhất (spec 5.2 · `security/ratelimit.py`) | Khóa tạm có thể bị lợi dụng để khóa PH (DoS tài khoản). Rate limit mất khi khởi động lại; không chống DDoS thật |
-| 9 | E | Quyền SYSTEM trên máy, cấu hình agent | **Trẻ (A)** | 1) Khởi động Safe Mode để service không chạy. 2) Hoặc boot USB (Linux live) đọc/sửa ổ đĩa. 3) Hoặc dùng tài khoản Windows khác / Guest. 4) Hoặc cố cài driver (VPN TAP) | Tài khoản trẻ là Standard User; service đăng ký ở `SafeBoot\Network`, Safe Mode tối thiểu không có mạng, lần khởi động thường sau phát hiện → audit `safe_mode_boot`; chính sách áp cho mọi phiên không phải admin, khuyến nghị tắt Guest; USB: khuyến nghị BitLocker + mật khẩu BIOS (spec 4.5, 5.3 dòng 9) | Safe Mode: Trung bình. USB: ngoài khả năng phần mềm (chấp nhận). Mọi thứ sụp đổ nếu trẻ biết mật khẩu admin Windows |
-| 10 | — | Quyền riêng tư của người lớn | Phụ huynh sai mục đích (C) | 1) Cài OGK lên máy của vợ/chồng/đồng nghiệp rồi dùng để theo dõi. 2) Tạo hồ sơ "trẻ" với `birth_year` của người lớn. 3) Mong muốn agent chạy ẩn | Không có chế độ ẩn; biểu tượng khay bắt buộc và thông báo khởi động; tray không chạy thì agent không kiểm soát (spec 3.7); không thu nội dung/URL/ảnh/phím; ghép đôi cần xác nhận giám hộ (`enroll_code.guardian_confirmed`); server **từ chối khi `birth_year` cho thấy ≥ 18 tuổi**; README nêu phạm vi sử dụng hợp pháp (spec 5.2, 5.3 dòng 10) | `birth_year` do PH tự khai nên khai sai vẫn qua; người dùng thành thạo có thể sửa mã nguồn (mã mở). Biện pháp chỉ làm khó lạm dụng chứ không ngăn tuyệt đối |
-| 11 | T/E | Bộ lọc DNS (bypass mạng) | **Trẻ (A)** | 1) Đổi DNS card mạng sang 8.8.8.8 (cần quyền admin nên thường thất bại). 2) Bật DoH trong trình duyệt. 3) Dùng DoT cổng 853. 4) Cài/dùng VPN hoặc proxy web công cộng | Watchdog 30s đặt lại DNS + audit `dns_reset`; Windows Firewall chặn cổng 53 tới mọi địa chỉ **trừ các IP DNS gốc** đã ghi lúc chiếm DNS (áp cho mọi tiến trình) và chặn cổng 853 (D8); canary `use-application-dns.net` + NXDOMAIN điểm cuối DoH; registry `DnsOverHttpsMode=off` (Chrome/Edge), registry `HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS` (Firefox); nhóm `vpn_proxy` chặn theo tên miền (không có danh sách hash VPN client dựng sẵn — PH tự thêm tên tệp/SHA-256 vào danh sách ứng dụng chặn); không phải admin → không cài driver TAP (spec 4.1, 4.5 · `service/dns_proxy.py`, `ogk_win/netcfg.py`, `firewall.py`, `browser_policy.py`) | DoH tự dựng trên IP lạ, proxy web lạ, truy cập bằng IP, hỏi thẳng IP DNS gốc cổng 53 (`nslookup <miền> <IP DNS gốc>`): chấp nhận (mục 3). Hiệu quả thực tế: `[NHÓM ĐIỀN]` ở `BaoCaoKyThuatMang.md` M3 |
-| 12 | S/E | Phiên đăng nhập, tài khoản thiết bị | Người lạ LAN (B) | 1) Đánh cắp refresh token (ví dụ từ bản sao đĩa) rồi dùng song song với agent thật. 2) Hoặc đánh cắp cookie phiên PH | Refresh xoay vòng, lưu `prev_refresh_hash`; dùng lại token cũ → thu hồi thiết bị + audit. Ngoại lệ: khi cặp token mới chưa từng được dùng (`pending_jti` còn), server coi là máy trẻ mất phản hồi và cấp lại cặp khác, cặp bị mất hết hiệu lực làm mới; `DELETE /api/devices/{id}` đặt `revoked_at`; cookie `HttpOnly; Secure; SameSite=Lax`, hạn 12 giờ, logout xóa phía server; CSRF token + `Origin` (spec 3.1, 5.2) | Kẻ trộm dùng token trước agent thật vẫn hợp lệ cho đến khi lần dùng lại của bên còn lại kích hoạt thu hồi |
-| 13 | T | Bộ đếm thời gian (báo cáo nhàn rỗi của tray) | **Trẻ (A)** | 1) Đọc `tray.token` (phiên của trẻ đọc được, vì tray chạy bằng tài khoản trẻ). 2) Tự gửi `POST /idle` tới Local API với `idle_sec` rất lớn để agent tưởng máy đang nhàn rỗi và không trừ giờ, hoặc `fg_pid` của ứng dụng khác để báo cáo ghi sai tên. 3) Hoặc treo (suspend) tiến trình tray thật rồi gửi báo cáo giả | Local API chỉ nghe 127.0.0.1 và cần token; `IdleTracker` không cho "thời điểm nhập liệu cuối" lùi lại, nên số giây nhàn rỗi tăng nhanh hơn thời gian thực bị kẹp lại; tray im lặng = đang dùng (`service/enforcer.py`, `service/local_api.py`) | **Trung bình.** Mọi thứ tray báo đều do phiên của trẻ kiểm soát: treo tray thật rồi gửi báo cáo giả tăng đều theo thời gian thực thì sau 5 phút vẫn được coi là nhàn rỗi. Báo sai `fg_pid` chỉ làm lệch mục ứng dụng dùng nhiều (service chỉ nhận PID của tiến trình đang chạy thật), không đổi số phút đã dùng hay việc chặn. Chặn triệt để cần đo nhập liệu từ tiến trình SYSTEM — ngoài phạm vi |
+| # | Loại | Ai làm gì | OGK chống bằng cách nào | Còn hở ở đâu |
+|---|---|---|---|---|
+| 1 | S | Trẻ hoặc người lạ trong LAN gọi thẳng `POST /api/device/events` để gửi số liệu giả, hoặc dựng máy chủ giả cho agent gửi tới | Mỗi máy có token riêng hạn 15 phút, gắn với `device_id`. Refresh token đổi sau mỗi lần dùng, cất trong `secrets` và mã hóa bằng DPAPI. Agent chỉ tin CA của nhóm và kiểm mã ghim trước mọi request | Ai chiếm được quyền SYSTEM thì đọc được token. Với Standard User rủi ro thấp |
+| 2 | T | Trẻ sửa bản luật lưu trong `agent.db`, hoặc chép đè bản cũ dễ hơn | Chỉ SYSTEM và Administrators ghi được thư mục `OGK`. Luật ký Ed25519, agent chỉ giữ khóa công khai. Bản mới phải đúng chữ ký, đúng `child_id` và có số phiên bản lớn hơn; không đạt thì agent giữ bản cũ và ghi nhật ký (`ogk_core/policy.py`). Thử 29/12/2026: tài khoản con không đọc được `agent.db` và `secrets`, không sửa được tệp hosts | Trẻ có quyền quản trị thì xóa được `agent.db` hoặc gỡ cả agent |
+| 3 | T | Trẻ lùi đồng hồ để có thêm giờ, tua tới để sang ngày mới, hoặc ngắt mạng để agent không đối chiếu được giờ | Hạn mức, ngày và lịch tính theo giờ máy chủ cộng thời gian trôi của đồng hồ đơn điệu, không theo đồng hồ Windows (`ogk_core/clock.py`). Lệch quá 120 giây thì ghi `clock_tamper`. Thử 29/12/2026: lùi 3 giờ, thời gian còn lại không tăng, nhật ký ghi lệch −10.799 giây | Tắt máy, ngắt mạng rồi tua đồng hồ tới thì sang ngày sớm được, cho tới khi có mạng lại (phụ lục mạng, M6) |
+| 4 | R | Phụ huynh đổi luật rồi chối | Mỗi lần lưu tạo một phiên bản luật mới có chữ ký và một dòng `audit_log` gồm thời điểm, người làm, IP, giá trị cũ và mới. Trẻ cũng xem được nhật ký này | Nhật ký chỉ giữ 90 ngày. Ai ghi thẳng được vào tệp cơ sở dữ liệu thì sửa được nhật ký |
+| 5 | I | Phụ huynh nhà A đổi `id` trong địa chỉ API để xem báo cáo, yêu cầu hoặc thiết bị của nhà B (IDOR) | Truy vấn nào cũng lọc theo `owner_id`. Dữ liệu của người khác trả 404, giống như không tồn tại | Viết thêm API mà quên lọc `owner_id` |
+| 6 | I | Người lạ lấy được tệp cơ sở dữ liệu hoặc bản sao lưu | Trong đó không có URL, tiêu đề cửa sổ hay nội dung. Về trẻ chỉ có tên gọi và năm sinh. Tên gọi và lời nhắn của phụ huynh mã hóa AES-GCM, khóa để ngoài cơ sở dữ liệu. Mật khẩu băm argon2id; token và mã ghép chỉ lưu bản băm | `event` và `audit_log` (có IP) không mã hóa nên lộ lịch sử 90 ngày. Nên mã hóa ổ đĩa máy chủ |
+| 7 | D | Trẻ dùng Task Manager tắt service, hoặc tắt biểu tượng OGK nhiều lần | Service chạy quyền SYSTEM nên Standard User không dừng được; service chết thì Windows chạy lại sau 5 giây. Biểu tượng bị tắt thì service mở lại, trong lúc đó vẫn tính là đang dùng máy. Mở lại ba lần mà không lần nào trụ được 30 giây thì OGK tạm ngưng, ghi `tray_missing` và báo đỏ cho phụ huynh. Thử 29/12/2026: tài khoản con không dừng được service; quản trị tắt service 10 lần, lọc web chạy lại sau 16,4 đến 19,3 giây | Tắt biểu tượng đủ số lần thì OGK ngưng kiểm soát thật. Thử 25/12 và 29/12/2026: sau lần mở lại thứ ba thì ngưng, phụ huynh thấy cảnh báo. Nhóm chấp nhận điều này vì đề bài buộc agent dừng khi trẻ không thấy biểu tượng |
+| 8 | D | Người lạ trong LAN dò mật khẩu hoặc gọi API dồn dập | Mật khẩu từ 10 ký tự, sai 5 lần thì khóa 15 phút. `/api/auth/*` giới hạn theo IP: 10 lượt, nạp lại 10 lượt mỗi phút. Từ LAN chỉ vào được qua Caddy | Người biết email có thể cố nhập sai để khóa tài khoản phụ huynh. Phút đầu có thể lọt khoảng 20 lượt. Bộ đếm nằm trong RAM nên mất khi khởi động lại và chỉ đúng với một tiến trình. Không chống được DDoS |
+| 9 | E | Trẻ vào Safe Mode, khởi động từ USB, dùng tài khoản Windows khác hoặc cài driver VPN | Standard User không cài được driver. Service đăng ký chạy cả ở Safe Mode có mạng, lần khởi động sau ghi `safe_mode_boot`. Luật áp cho mọi phiên không phải quản trị | Safe Mode ở mức trung bình. Khởi động từ USB thì phần mềm không can thiệp được. Trẻ biết mật khẩu quản trị thì các biện pháp trên máy đều mất tác dụng. Tài khoản Windows khác mới thử bằng mô phỏng; Safe Mode, USB và driver VPN thì chưa thử |
+| 10 | Lạm dụng | Người lớn cài OGK lên máy của vợ, chồng hay đồng nghiệp để theo dõi | Không có chế độ ẩn; biểu tượng không hiện thì agent không kiểm soát. Không ghi nội dung, URL, ảnh hay phím gõ. Phải xác nhận là người giám hộ mới lấy được mã ghép đôi. Máy chủ từ chối hồ sơ từ 18 tuổi. README ghi rõ phạm vi được dùng | Năm sinh do người dùng tự khai. Người rành kỹ thuật sửa được mã nguồn |
+| 11 | T, E | Trẻ đổi DNS, bật DoH trong trình duyệt, dùng DoT, VPN hoặc proxy web | Cứ 30 giây agent kiểm tra và đặt lại DNS. Tường lửa chặn cổng 853 và chặn cổng 53 tới mọi nơi trừ DNS gốc của mạng. Tên miền canary và các máy chủ DoH đã biết trả NXDOMAIN, Chrome, Edge và Firefox bị tắt DoH bằng policy. Nhóm `vpn_proxy` chặn theo tên miền; phần mềm VPN thì phụ huynh tự thêm vào danh sách chặn | DoH tự dựng, proxy lạ, vào web bằng IP, hỏi thẳng DNS gốc. Thử 29/12/2026: proxy ngoài danh sách không bị chặn, vào thẳng bằng IP thì được; 8.8.8.8 bị chặn, nhưng ngày 25/12 trên một mạng Wi-Fi khác vẫn trả lời. Kết quả thử từng cách nằm ở phụ lục mạng, M3 |
+| 12 | S, E | Người lạ trộm refresh token hoặc cookie của phụ huynh | Token cũ bị dùng lại thì máy chủ thu hồi thiết bị và ghi nhật ký; riêng khi cặp token mới chưa từng được dùng, máy chủ coi là máy trẻ mất phản hồi và cấp cặp khác. Phụ huynh gỡ thiết bị thì token hết hiệu lực. Cookie có `HttpOnly; Secure; SameSite=Lax`, hạn 12 giờ, đăng xuất thì xóa ở máy chủ | Kẻ trộm dùng token trước máy thật thì vẫn vào được, cho tới khi máy thật dùng lại token cũ |
+| 13 | T | Trẻ đọc `tray.token` rồi tự gửi báo cáo "máy đang rảnh" để khỏi bị trừ giờ, hoặc báo sai ứng dụng đang mở | Local API chỉ nghe 127.0.0.1 và cần token. Số giây rảnh không được tăng nhanh hơn thời gian thật. Biểu tượng im lặng thì tính là đang dùng (`service/enforcer.py`) | Mức trung bình. Treo tray thật rồi gửi báo cáo giả đều đặn thì sau 5 phút vẫn được tính là rảnh. Báo sai ứng dụng chỉ làm lệch báo cáo, không đổi số phút hay việc chặn. Muốn chặn hẳn phải đo thao tác từ tiến trình SYSTEM |
 
-Số dòng "chính trẻ là kẻ tấn công": 2, 3, 7, 9, 11 (5 dòng). Số dòng "lạm dụng làm stalkerware": 10.
+Trẻ là người tấn công ở các dòng 2, 3, 7, 9, 11 và 13. Dòng 10 là trường hợp OGK bị dùng để theo dõi người lớn.
 
-## 3. Rủi ro chấp nhận
+## 3. Rủi ro nhóm chấp nhận
 
-| Rủi ro | Lý do chấp nhận | Khuyến nghị |
+| Rủi ro | Vì sao chưa xử lý | Cách giảm bớt |
 |---|---|---|
-| Truy cập trực tiếp bằng địa chỉ IP (không qua DNS) | Bộ lọc ở tầng DNS không thấy truy vấn tên miền; chặn đúng cần WFP, chi phí hiện thực cao, thuộc "CÓ THÌ TỐT"/ngoài phạm vi (spec 0, 4.5) | Nhóm có thể mô tả WFP như hướng mở rộng; PH cân nhắc kiểm tra thủ công |
-| Khởi động từ USB | Ngoài khả năng của phần mềm chạy trong Windows | BitLocker + mật khẩu BIOS/UEFI |
-| Safe Mode | Giảm thiểu bằng `SafeBoot\Network` và phát hiện lần khởi động sau, không ngăn được hoàn toàn | Mật khẩu BIOS; tài khoản trẻ Standard User |
-| DoH tự dựng trên IP lạ | Không thể liệt kê mọi IP; chặn cổng 443 theo IP không khả thi | Danh sách IP DoH phổ biến trong firewall; theo dõi `domain_query` bất thường |
-| Proxy web / dịch vụ vượt lọc lạ | Danh mục không bao giờ đầy đủ | Nhóm `vpn_proxy` cập nhật `categories.csv`; PH xem báo cáo |
-| Hỏi thẳng IP của DNS gốc ở cổng 53 | Bộ chuyển tiếp của agent phải tới được DNS gốc; Windows Firewall ưu tiên luật chặn hơn luật cho phép nên không thể "chặn tất cả trừ tiến trình service", luật chặn vì vậy chừa các IP DNS gốc cho mọi tiến trình (`ogk_win/firewall.py`) | Trình duyệt dùng DNS hệ thống (127.0.0.1) nên vẫn bị lọc; hướng mở rộng: WFP lọc theo tiến trình |
-| Đổi mạng khi service đang chạy | DNS gốc được ghi một lần lúc chiếm DNS; sang mạng khác thì DNS gốc cũ không tới được → mất phân giải tên cho tới khi khởi động lại service | `Restart-Service OGKAgent` sau khi đổi mạng; phù hợp máy bàn/VM của đồ án |
-| Báo cáo nhàn rỗi giả (dòng 13) | Tray chạy trong phiên của trẻ nên không thể tin tuyệt đối | PH đối chiếu thời lượng trong báo cáo với thực tế |
-| Trẻ có quyền admin Windows | Mọi biện pháp cục bộ đều có thể bị vô hiệu | Dùng tài khoản Standard User; PH giữ mật khẩu admin |
-| Không cho người lớn tắt agent trái ý (không có anti-uninstall) | Danh mục cấm: không chống gỡ kiểu mã độc | Gỡ hợp pháp cần mật khẩu PH (online) hoặc quyền admin Windows (offline) |
+| Vào web bằng địa chỉ IP | Lọc ở tầng DNS không thấy kết nối này, muốn chặn phải viết bộ lọc WFP | Hướng phát triển tiếp |
+| Hỏi thẳng DNS gốc ở cổng 53 | Agent cũng phải hỏi DNS gốc. Windows Firewall ưu tiên luật chặn nên không thể chặn tất cả mà chừa riêng service | Trình duyệt dùng DNS của Windows nên vẫn bị lọc. WFP lọc được theo tiến trình |
+| DoH tự dựng, proxy web lạ | Không có danh sách nào đủ | Cập nhật `categories.csv`, xem tên miền lạ trong báo cáo |
+| Safe Mode, khởi động từ USB | OGK chỉ chạy được bên trong Windows | Đặt mật khẩu BIOS, bật BitLocker |
+| Đổi mạng khi service đang chạy | DNS gốc chỉ được ghi một lần, sang mạng khác có thể mất phân giải tên miền | Chạy `Restart-Service OGKAgent` |
+| Trẻ có quyền quản trị Windows | Phần mềm chạy trên máy không cản được quản trị viên | Cho trẻ dùng Standard User, phụ huynh giữ mật khẩu quản trị |
+| Người có quyền gỡ được OGK | Đề bài cấm chống gỡ kiểu mã độc | Gỡ từ biểu tượng cần mật khẩu phụ huynh, gỡ bằng script cần quyền quản trị |
 
-## 4. Checklist OWASP ASVS (mức 1, chọn lọc)
+## 4. Checklist OWASP ASVS
 
-> Ghi chú: chương ASVS ghi theo nhóm V2/V3/…; người soạn **không** ghi số mục chi tiết vì chưa đối chiếu với bản ASVS nhóm sử dụng `[cần đối chiếu văn bản gốc: phiên bản ASVS 4.0.x hay 5.0 và số mục]`. Cột "Đã kiểm thử" để trống cho nhóm: test dự kiến trong spec 6.1 chưa có kết quả chạy trong tài liệu này.
+Cả 28 mục đã có trong mã. Cột cuối là tên ca kiểm thử trong `tests/`, đều đạt ngày 29/12/2026. Các mục 6, 7, 16, 21 và 24 chưa có ca riêng, mới đối chiếu bằng cách đọc mã. Nhóm ghi theo nhóm yêu cầu, không ghi số mục của ASVS.
 
-| # | Chương ASVS | Yêu cầu (rút gọn) | Cách đáp ứng trong thiết kế | Trạng thái | Đã kiểm thử |
-|---|---|---|---|---|---|
-| 1 | Xác thực | Mật khẩu có độ dài tối thiểu | ≥ 10 ký tự | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 2 | Xác thực | Lưu mật khẩu bằng băm có salt, chậm | argon2id (`argon2-cffi`) | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 3 | Xác thực | Chống dò mật khẩu | Khóa 15 phút sau 5 lần sai (`parent.failed_count`, `locked_until`). Ô gỡ cài đặt trên máy trẻ đếm riêng theo máy (`uninstall_denied` trong `audit_log`), nên trẻ không khóa được đăng nhập của phụ huynh | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 4 | Xác thực | Giới hạn tần suất trên điểm đăng nhập | ≤ 10 req/phút/IP | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 5 | Xác thực | Không tài khoản mặc định ẩn / bí mật trong mã | Khóa từ biến môi trường (`OGK_POLICY_SK`, `OGK_DATA_KEY`); `seed.py` tạo mật khẩu ngẫu nhiên và chỉ in một lần; mật khẩu công khai chỉ có khi chạy `--demo-data`; tài khoản cũ còn mật khẩu công khai thì được nhắc đổi bằng `--new-passwords` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 6 | Phiên | Token phiên ngẫu nhiên, đủ entropy | 32 byte ngẫu nhiên | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 7 | Phiên | Không lưu token phiên dạng rõ ở server | DB lưu SHA-256 (`session.id_hash`) | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 8 | Phiên | Cookie có cờ bảo vệ | `HttpOnly; Secure; SameSite=Lax` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 9 | Phiên | Hết hạn và logout vô hiệu hóa phiên | 12 giờ; logout xóa dòng | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 10 | Phiên | Chống CSRF | `X-CSRF-Token` + kiểm tra `Origin` cho POST/PUT/PATCH/DELETE | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 11 | Kiểm soát truy cập | Kiểm tra quyền ở phía server, mặc định từ chối | 3 vai trò `parent`, `child-view`, `admin`. API phụ huynh yêu cầu đúng vai trò `parent` (403) rồi kiểm tra sở hữu tại tầng truy vấn (404); `admin` chỉ quản lý tài khoản phụ huynh, gọi API về trẻ nhận 403 (`security/sessions_csrf.py`, `tests/server/test_admin.py`) | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 12 | Kiểm soát truy cập | Chống IDOR | `owner_id` trong `WHERE`; 404 | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 13 | Kiểm soát truy cập | Vai trò hạn chế chỉ làm được việc của mình | `child-view` chỉ đọc dữ liệu của chính trẻ và chỉ ghi được sự đồng ý + yêu cầu của chính trẻ (`/api/kid/consent`, `/api/kid/requests`; cookie SameSite=Lax + kiểm tra `Origin`); không sửa được luật, không gọi được API phụ huynh | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 14 | Kiểm soát truy cập | Thu hồi quyền hiệu lực ngay | `device.revoked_at`; token bị từ chối | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 15 | Kiểm tra đầu vào | Kiểm tra và ràng buộc dữ liệu đầu vào phía server | Lược đồ kiểm tra dữ liệu (`server/app/schemas.py`); `events[≤100]` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 16 | Kiểm tra đầu vào | Truy vấn tham số hóa, chống SQL injection | SQLAlchemy 2 (ORM/bind parameters) | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 17 | Kiểm tra đầu vào | Chống ghi đè đồng thời | `PUT policy` với `base_version`, lệch → 409 | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 18 | Kiểm tra đầu vào | Chống phát lại/trùng lặp | `idem_key` UNIQUE + `INSERT OR IGNORE`; `processed_cmds` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 19 | Mật mã | Thuật toán chuẩn, không tự chế | Ed25519, AES-GCM, SHA-256, argon2id | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 20 | Mật mã | Quản lý khóa, không hardcode | Biến môi trường; DPAPI phạm vi máy phía agent | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 21 | Mật mã | Giá trị ngẫu nhiên dùng CSPRNG | Token 32 byte, UUIDv4 `idem_key`, mã ghép 8 ký tự (nhóm cần xác nhận dùng `secrets`) | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 22 | Ghi log | Ghi sự kiện bảo mật quan trọng | `audit_log`: sửa luật (cũ/mới), `clock_tamper`, `dns_reset`, `uninstall`, `uninstall_denied`, `tray_missing`, `safe_mode_boot`, `policy_fallback`, thu hồi thiết bị | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 23 | Ghi log | Log có ai/khi nào/từ đâu | `actor`, `ts`, `ip` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 24 | Ghi log | Không ghi dữ liệu nhạy cảm vào log | Thiết kế chỉ lưu băm (`pw_hash`, `id_hash`, `refresh_hash`); nhóm cần rà log thực tế để chắc không in mật khẩu/token | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 25 | Cấu hình TLS | Mã hóa mọi kênh, phiên bản TLS an toàn | Caddy TLS 1.2+; Next/Uvicorn chỉ loopback | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 26 | Cấu hình TLS | Xác thực máy chủ phía client | Agent chỉ tin CA lab + ghim `spki_sha256` | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 27 | Toàn vẹn dữ liệu | Cập nhật cấu hình có chữ ký | Chính sách Ed25519, chống quay lui | Đã thiết kế | `[NHÓM ĐIỀN]` |
-| 28 | Bảo vệ dữ liệu | Không thu dữ liệu không cần thiết | Mục "KHÔNG thu thập" trong `PRIVACY.md`; thời hạn 90 ngày | Đã thiết kế | `[NHÓM ĐIỀN]` |
-
-## 5. Việc nhóm cần làm để tài liệu này đủ sức vấn đáp
-
-1. Chạy các test được liệt kê và điền cột "Đã kiểm thử".
-2. Thử từng dòng "chính trẻ là kẻ tấn công" (2, 3, 7, 9, 11) trên VM Windows bằng tài khoản Standard User, ghi kết quả thật (kể cả khi vượt được).
-3. Tự trả lời: vì sao dòng 7 để agent *ngừng kiểm soát* khi tray hỏng, và đánh đổi đó nằm ở đâu?
+| # | Nhóm | Yêu cầu | OGK làm gì | Kiểm chứng |
+|---|---|---|---|---|
+| 1 | Xác thực | Độ dài mật khẩu tối thiểu | Từ 10 ký tự | `test_password_policy_min_10`, `test_duplicate_email_409_and_weak_password_422` |
+| 2 | Xác thực | Băm mật khẩu có salt, chậm | argon2id | `test_password_hash_is_argon2id_and_verifies` |
+| 3 | Xác thực | Chống dò mật khẩu | Sai 5 lần khóa 15 phút. Ô gỡ cài đặt trên máy trẻ đếm riêng nên trẻ không khóa được tài khoản phụ huynh | `test_five_wrong_passwords_lock_15_minutes`, `test_login_locked_returns_423`, `test_wrong_uninstall_passwords_never_lock_the_parent_login` |
+| 4 | Xác thực | Giới hạn tần suất đăng nhập | 10 lượt mỗi phút cho mỗi IP | `test_eleventh_login_in_a_minute_429` |
+| 5 | Xác thực | Không để mật khẩu, khóa trong mã | Khóa lấy từ biến môi trường. `seed.py` tạo mật khẩu ngẫu nhiên, in một lần; mật khẩu công khai chỉ có khi chạy `--demo-data` | `test_real_install_gets_random_passwords_shown_once`, `test_missing_key_env_raises` |
+| 6 | Phiên | Token phiên khó đoán | 32 byte ngẫu nhiên | Đọc mã: `server/app/security/tokens.py` |
+| 7 | Phiên | Không lưu token dạng rõ | Cơ sở dữ liệu chỉ có SHA-256 của token | Đọc mã: `server/app/security/sessions_csrf.py` |
+| 8 | Phiên | Cờ bảo vệ cookie | `HttpOnly; Secure; SameSite=Lax` | `test_login_sets_secure_httponly_lax_cookie`, `test_session_cookie_secure_even_on_http_origin`, `test_kid_cookie_flags` |
+| 9 | Phiên | Phiên hết hạn, đăng xuất có hiệu lực | Hạn 12 giờ, đăng xuất thì xóa phiên ở máy chủ | `test_expired_session_401`, `test_logout_kills_session_server_side` |
+| 10 | Phiên | Chống CSRF | Mọi thao tác ghi cần `X-CSRF-Token` và đúng `Origin` | `test_write_without_csrf_403`, `test_write_with_wrong_origin_403`, `test_every_parent_write_route_requires_csrf` |
+| 11 | Phân quyền | Kiểm tra quyền ở máy chủ | Ba vai trò phụ huynh, trẻ, quản trị. Quản trị chỉ quản lý tài khoản, gọi API về trẻ thì nhận 403 | `test_parent_cannot_use_admin_api`, `test_admin_has_no_access_to_child_data` |
+| 12 | Phân quyền | Chống IDOR | Lọc `owner_id` ngay trong truy vấn, trả 404 | `test_other_parent_gets_404`, `test_other_parent_cannot_list_or_delete_device_404`, `test_command_other_parent_404`, `test_wipe_other_parent_404` |
+| 13 | Phân quyền | Vai trò trẻ chỉ làm được việc của trẻ | Trẻ chỉ xem dữ liệu của mình, gửi yêu cầu, báo xong nhiệm vụ và bấm đồng ý; không sửa được luật, không tự cộng giờ được | `test_kid_has_no_write_routes`, `test_kid_cookie_cannot_call_parent_api_401` |
+| 14 | Phân quyền | Thu hồi có hiệu lực ngay | Gỡ thiết bị thì token bị từ chối, kết nối đang mở bị đóng | `test_revoked_device_token_401`, `test_revoked_device_token_rejected_on_ws`, `test_delete_device_closes_open_ws` |
+| 15 | Đầu vào | Kiểm tra dữ liệu ở máy chủ | Lược đồ trong `server/app/schemas.py`, tối đa 100 sự kiện mỗi lô | `test_events_over_100_422`, `test_event_type_not_in_enum_422`, `test_invalid_schedule_422`, `test_domain_with_scheme_422` |
+| 16 | Đầu vào | Chống SQL injection | Truy vấn đều qua SQLAlchemy, không ghép chuỗi SQL từ dữ liệu người dùng | Đọc mã: `server/app` |
+| 17 | Đầu vào | Chống ghi đè khi hai người cùng sửa | Gửi kèm `base_version`, lệch thì trả 409 | `test_stale_base_version_409` |
+| 18 | Đầu vào | Chống gửi trùng | `idem_key` duy nhất cho mỗi sự kiện; lệnh đã làm thì bỏ qua | `test_events_resend_same_batch_counts_duplicates`, `test_duplicate_cmd_id_executes_once` |
+| 19 | Mật mã | Dùng thuật toán chuẩn | Ed25519, AES-GCM, SHA-256, argon2id | `test_password_hash_is_argon2id_and_verifies`, `test_policy_signature_detects_tamper`, `test_field_crypto_roundtrip_and_random_nonce` |
+| 20 | Mật mã | Quản lý khóa | Máy chủ đọc khóa từ biến môi trường, agent cất khóa bằng DPAPI | `test_missing_key_env_raises`, `test_gen_env_has_three_32_byte_keys`, `test_store_secrets_go_through_protect` (DPAPI giả lập) |
+| 21 | Mật mã | Số ngẫu nhiên an toàn | Token và mã ghép dùng `secrets`, nonce dùng `os.urandom` | Đọc mã: `random` chỉ dùng để giãn thời gian nối lại WebSocket |
+| 22 | Nhật ký | Ghi sự kiện bảo mật | Sửa luật, chỉnh đồng hồ, đổi DNS, gỡ cài đặt, mất biểu tượng, vào Safe Mode, thu hồi thiết bị | `test_put_policy_increments_version_and_audits_old_new`, `test_refresh_reuse_is_audited`, `test_device_audit_recorded` |
+| 23 | Nhật ký | Biết ai, lúc nào, từ đâu | `actor`, `ts`, `ip` | `test_enroll_refresh_reuse_and_child_delete_audits_have_ip` |
+| 24 | Nhật ký | Không ghi bí mật vào log | Log chỉ có mã lỗi, PID, số phiên, tên card mạng và tên tài khoản Windows | Đọc mã: các lệnh ghi log; `Caddyfile` không bật nhật ký truy cập |
+| 25 | TLS | Mã hóa mọi kênh qua mạng | Caddy chỉ nhận TLS 1.2 và 1.3; Next.js và Uvicorn chỉ nghe 127.0.0.1 | `test_strict_tls_client_accepts_generated_chain`. Chưa quét bằng công cụ TLS |
+| 26 | TLS | Agent kiểm tra máy chủ | Chỉ tin CA của nhóm và ghim `spki_sha256` | `test_correct_pin_request_succeeds`, `test_wrong_pin_server_receives_nothing`, `test_websocket_pinned` |
+| 27 | Toàn vẹn | Luật có chữ ký | Ed25519, từ chối phiên bản cũ | `test_policy_signature_detects_tamper`, `test_old_or_equal_version_rejected`, `test_tampered_policy_signature_is_rejected_and_old_policy_kept` |
+| 28 | Dữ liệu | Không thu thừa | Không nhận URL đầy đủ, tự xóa sau 90 ngày (`PRIVACY.md`) | `test_event_subject_full_url_422`, `test_purge_removes_91_day_old_keeps_89_day_old`, `test_wipe_deletes_only_that_child` |

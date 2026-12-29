@@ -12,6 +12,7 @@ Khi máy bật lên, OGK sẽ báo cho em biết.
 - Giờ em dùng.
 - Lúc OGK chặn một thứ gì đó.
 - Lý do em viết khi em xin thêm giờ. Em gửi thì Bố/Mẹ mới thấy.
+- Nhiệm vụ bố mẹ giao cho em và lúc em báo đã làm xong.
 
 ## OGK KHÔNG ghi lại gì?
 - Không ghi em gõ chữ gì trên máy.
@@ -19,6 +20,7 @@ Khi máy bật lên, OGK sẽ báo cho em biết.
 - Không đọc tin nhắn, thư hay bài làm của em.
 - Không biết em đang ở đâu.
 - Không biết em xem video hay bài nào trong trang web.
+- Không ghi lại những lần OGK nhắc em nghỉ mắt.
 
 ## Ai xem được?
 - Bố mẹ em xem được.
@@ -35,6 +37,7 @@ Bấm vào biểu tượng OGK, rồi chọn trang của em.
 - OGK cũng nói ai đặt ra luật đó.
 - Bấm "Em nghĩ trang này bị chặn nhầm" để nhờ bố mẹ xem lại.
 - Bấm "Xin thêm giờ" nếu em cần dùng thêm.
+- Làm xong nhiệm vụ bố mẹ giao thì bấm "Em làm xong rồi". Bố mẹ xác nhận là em được thêm giờ.
 - Bố mẹ sẽ trả lời em.
 
 ## Lưu bao lâu?

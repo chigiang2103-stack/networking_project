@@ -2,6 +2,7 @@
 
 OGK là hệ thống kiểm soát của cha mẹ cho đồ án mạng máy tính: một **agent trên máy Windows của con** (lọc DNS, đếm giờ,
 kiểm soát ứng dụng), một **server FastAPI** của gia đình và một **dashboard Next.js** cho cha mẹ.
+Cha mẹ giao được nhiệm vụ để thưởng thêm giờ (việc nhà nhẹ, bài tập theo tuổi); máy nhắc con nghỉ mắt theo quy tắc 20-20-20.
 Agent luôn hiện biểu tượng ở khay hệ thống; con xem được mọi luật và mọi dữ liệu OGK ghi về mình.
 OGK chỉ ghi tên ứng dụng, tên miền, thời lượng, thời điểm; không ghi phím gõ, tin nhắn, email, tài liệu, ảnh màn hình,
 tiêu đề cửa sổ hay URL đầy đủ.
@@ -124,8 +125,8 @@ Quên mật khẩu, hoặc máy chủ cũ còn dùng mật khẩu trong bảng: 
 ## Chạy kiểm thử
 
 ```bash
-.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 416 passed trong khoảng 29 giây (macOS, Python 3.14)
-.venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 10 kịch bản
+.venv/bin/pytest -q                     # toàn bộ; lần chạy gần nhất: 469 passed trong khoảng 34 giây (macOS, Python 3.14)
+.venv/bin/pytest tests/integration -q   # agent thật + server thật qua TLS ghim chứng chỉ, 11 kịch bản
 ```
 
 - Kiểm thử tay trên VM Windows: [`tests/windows_manual.md`](tests/windows_manual.md).
@@ -137,16 +138,42 @@ Quên mật khẩu, hoặc máy chủ cũ còn dùng mật khẩu trong bảng: 
   `& "C:\Program Files\OGK\agent\uninstall.ps1"` (thêm `-KeepCa` để giữ CA). Script khôi phục DNS, xóa luật tường lửa `OGK-*`, policy trình duyệt, service và dữ liệu.
 - **Máy chủ**: dừng `server/run.sh`, `npm run start` và Caddy (Ctrl+C); xóa `server/ogk.db*`, `server/.env`, `certs/` nếu muốn xóa sạch; bỏ dòng `ogk.lab` trong hosts và gỡ `ca.pem` khỏi kho tin cậy.
 
-## Tình trạng kiểm chứng (trung thực)
+## Tình trạng kiểm chứng
 
-Đã có kiểm thử tự động chạy trên **macOS** (Python 3.14, 416 test):
-- Server: xác thực, chính sách có chữ ký, ghép đôi, heartbeat, sự kiện, lệnh khẩn, yêu cầu của con, báo cáo, xóa dữ liệu.
-- Logic agent: `ogk_core` (chính sách, lịch, quota, luật tên miền/ứng dụng), `service` (bộ ép luật, DNS proxy, đồng bộ, WebSocket, netguard, Local API) với bộ giả lập Windows (`FakeWinAdapter`).
-- Tích hợp (`tests/integration`): ghép đôi, thu chính sách có chữ ký, đổi chính sách qua WebSocket (< 5 giây), lệnh khẩn qua WS và qua heartbeat, ngoại tuyến rồi đồng bộ không trùng sự kiện, xóa dữ liệu của con, DNS proxy với chính sách từ server, chính sách bị sửa bị từ chối, thu hồi thiết bị, hai máy của một bé dùng chung hạn mức. Chạy trên TLS thật với ghim SPKI.
-- Giao diện dashboard được kiểm bằng `npm run typecheck`, `npm run lint`, `npm run build`; chưa có kiểm thử giao diện tự động.
+**Kiểm thử tự động** (macOS, Python 3.14, ngày 29/12/2026): 469 ca đều đạt ([ảnh chụp](docs/anh/kiem-thu.png)). Bộ này gồm máy chủ, logic agent chạy với lớp Windows giả lập (`FakeWinAdapter`) và 11 kịch bản nối agent với máy chủ thật qua TLS ghim chứng chỉ. Dashboard qua được `typecheck`, `lint` và `build`, chưa có kiểm thử giao diện tự động.
 
-**Chưa được chạy trên Windows thật tính đến thời điểm viết:** bọc Windows Service (`agent/service/win_service.py`), `RealWinAdapter` (phiên, tiến trình, DNS, tường lửa, ACL, DPAPI, policy trình duyệt), tray (`agent/tray`), `install.ps1` và `uninstall.ps1`. Caddy với `deploy/Caddyfile` mới được chạy trên macOS (24/12/2026), chưa thử với máy Windows nối vào. Cần làm theo [`tests/windows_manual.md`](tests/windows_manual.md) trên VM Windows 11 và ghi kết quả trước khi coi các phần này là đã kiểm chứng.
+**Đã thử trên một laptop Windows thật** ngày 25/12 và 29/12/2026, máy chủ chạy trên Mac:
+- Cài đặt, ghép đôi, trẻ bấm đồng ý và xem lại những gì OGK ghi về mình.
+- Lọc web trên `data/testset_domains.csv`: chặn đúng 30/30 tên miền cần chặn, không chặn nhầm trang nào trong 20 trang giáo dục (17 trang trong số đó luôn được miễn lọc, nên phép thử này còn nhẹ). Tìm kiếm an toàn đạt với Google và YouTube. Trẻ báo chặn nhầm, phụ huynh duyệt thì trang mở lại được.
+- Ứng dụng: `steam.exe` đổi tên thành `MathTest.exe` vẫn bị đóng nhờ mã SHA-256. Nhóm Trò chơi hết giờ thì chỉ ứng dụng trong nhóm bị đóng.
+- Giờ dùng máy: nhắc khi còn 10, 5 và 1 phút; khóa khi hết hạn mức, khi ngoài khung giờ và khi phụ huynh ra lệnh; xin thêm giờ, thưởng giờ theo nhiệm vụ, nhắc nghỉ mắt 20-20-20.
+- Vượt rào: tài khoản của con không đọc được dữ liệu của OGK, không dừng được service, không đổi được DNS. Quản trị đổi DNS thì OGK đặt lại sau 7 giây. Lùi đồng hồ 3 giờ không làm tăng thời gian còn lại. Tắt biểu tượng quá ba lần thì OGK tạm ngưng và trang phụ huynh báo đỏ.
+- Chịu lỗi: mất mạng 10 phút và máy chủ ngừng 5 phút, OGK vẫn chặn web và đếm giờ. Tắt agent 10 lần, lọc web tự chạy lại sau 16 đến 19 giây.
+
+| Phép đo trên Windows | Kết quả | Yêu cầu |
+|---|---|---|
+| Áp dụng luật mới, 30 lần | p50 0,23 giây, chậm nhất 1,50 giây | dưới 60 giây |
+| Máy con xác nhận lệnh khẩn, 30 lần | p50 0,05 giây, chậm nhất 0,83 giây | dưới 5 giây |
+| Sai số đếm giờ, một lần 28,4 phút | 0 giây | dưới 30 giây mỗi giờ |
+| RAM của agent | khoảng 41 MB | |
+| Hỏi DNS qua agent / hỏi thẳng DNS gốc (p50) | 0,31 ms / 3,91 ms | |
+
+Số liệu đầy đủ ở [`docs/BaoCaoKyThuatMang.pdf`](docs/BaoCaoKyThuatMang.pdf), từng mẫu ở [`docs/so_lieu`](docs/so_lieu). Tệp tên `mo_phong_*` là số mô phỏng trên macOS.
+
+**Lỗi và hạn chế đã gặp:**
+- Vào web thẳng bằng địa chỉ IP và proxy web ngoài danh sách (`proxyium.com`) không bị chặn.
+- Trang vừa mở trước khi bị chặn có thể vẫn tải được: với `example.org`, cửa sổ OGK báo chặn nhưng Edge vẫn hiện trang. Chưa rõ nguyên nhân.
+- Một lần gỡ bằng mật khẩu ngày 29/12 đã trả mạng về như cũ nhưng còn sót service và hai thư mục, gỡ lại mới sạch. Cách mở `uninstall.ps1` đã sửa trong mã, chưa chạy lại trên Windows.
+- Ngày 25/12, trên một mạng Wi-Fi khác, hỏi thẳng 8.8.8.8 vẫn có trả lời; một lần gỡ xong máy không vào được mạng. Ngày 29/12 không gặp lại, chưa rõ nguyên nhân.
+
+**Chưa thử trên Windows:** Safe Mode, khởi động từ USB, Chrome và Firefox, đếm giờ đủ một tiếng, nhiều máy con cùng lúc, bộ lọc tự bật khi Wi-Fi nối trễ sau lúc khởi động. Việc áp luật cho tài khoản Windows thứ hai mới có số mô phỏng. Các bước thử nằm trong [`tests/windows_manual.md`](tests/windows_manual.md).
 
 ## Tài liệu
 
-[`docs/PRIVACY.md`](docs/PRIVACY.md) · [`docs/PRIVACY_KID.md`](docs/PRIVACY_KID.md) · [`docs/THREATMODEL.md`](docs/THREATMODEL.md) · [`docs/AI_USAGE.md`](docs/AI_USAGE.md) · [`docs/BaoCaoKyThuatMang.md`](docs/BaoCaoKyThuatMang.md) · [`docs/KetNoiThietBi.md`](docs/KetNoiThietBi.md)
+| Tệp | Nội dung |
+|---|---|
+| [`docs/BaoCao.docx`](docs/BaoCao.docx) | Báo cáo chính |
+| [`docs/BaoCaoKyThuatMang.pdf`](docs/BaoCaoKyThuatMang.pdf) | Phụ lục mạng M1–M6 |
+| [`docs/PRIVACY.md`](docs/PRIVACY.md), [`docs/PRIVACY_KID.md`](docs/PRIVACY_KID.md) | Dữ liệu và quyền riêng tư, bản cho trẻ đọc |
+| [`docs/THREATMODEL.md`](docs/THREATMODEL.md) | Bảng STRIDE và checklist ASVS |
+| [`docs/AI_USAGE.md`](docs/AI_USAGE.md) | Nhật ký sử dụng AI |

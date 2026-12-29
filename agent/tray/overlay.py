@@ -37,10 +37,11 @@ def is_open(win) -> bool:
 
 
 class Overlay:
-    def __init__(self, q: queue.Queue, client, get_status):
+    def __init__(self, q: queue.Queue, client, get_status, on_exit=None):
         self.q = q
         self.client = client
         self.get_status = get_status
+        self.on_exit = on_exit
         self.grace_win = self.eye_win = None
 
     def run(self) -> None:
@@ -196,11 +197,16 @@ class Overlay:
         pw.pack(**PAD)
         pw.focus_force()
 
+        def done(r):
+            if r and r.get("ok") and self.on_exit:
+                # Thoát tray sau 3 giây để nhả biểu tượng khay hệ thống và khóa thư mục cài đặt cho uninstall.ps1
+                threading.Timer(3.0, self.on_exit).start()
+            return r["message"] if r and r.get("message") else M.UNINSTALL_FAILED
+
         def submit(_event=None):
             password = pw.get()
             w.destroy()
             if password:
-                self._bg(lambda: self.client.uninstall(password),
-                         lambda r: r["message"] if r and r.get("message") else M.UNINSTALL_FAILED)
+                self._bg(lambda: self.client.uninstall(password), done)
         pw.bind("<Return>", submit)
         self._buttons(w, (M.UNINSTALL_BUTTON, submit), (M.CANCEL, w.destroy))

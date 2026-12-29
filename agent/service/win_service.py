@@ -94,11 +94,15 @@ def _launch_uninstall() -> None:
     """Phụ huynh đã xác nhận gỡ bằng mật khẩu (runtime ghi uninstall.ok rồi dừng):
     chạy uninstall.ps1 tách rời; script chờ service dừng hẳn rồi mới gỡ."""
     servicemanager.LogInfoMsg("OGKAgent: parent-confirmed uninstall, launching uninstall.ps1")
-    # DETACHED_PROCESS không cho PowerShell console nào, kể cả ẩn. Đó là nguyên nhân nghi ngờ của lần gỡ ngày 29/12/2026
-    # còn sót service và thư mục; cách mở này chưa được chạy lại trên Windows.
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                      r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    # DETACHED_PROCESS làm powershell.exe 5.1 thoát ngay với mã 0 mà không chạy -File; dùng CREATE_NO_WINDOW
     flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+    log_path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp", "ogk-uninstall-svc.log")
+    log_f = open(log_path, "w", encoding="utf-8")
+    subprocess.Popen([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                       "-File", UNINSTALL_SCRIPT], cwd=os.environ.get("SystemRoot", r"C:\Windows"),
+                     stdin=subprocess.DEVNULL, stdout=log_f, stderr=subprocess.STDOUT,
                      creationflags=flags, close_fds=True)
 
 

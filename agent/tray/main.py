@@ -146,10 +146,18 @@ class Tray:
         self.today_windows = [p for p in self.today_windows if p.poll() is None]
         self.today_windows.append(subprocess.Popen([sys.executable, "-m", "tray.webview"], cwd=AGENT_DIR))
 
+    def _stop_tray(self) -> None:
+        if self.icon:
+            try:
+                self.icon.stop()
+            except Exception:
+                pass
+        os._exit(0)
+
     def run(self) -> None:
         import pystray
         from tray.overlay import Overlay
-        overlay = Overlay(self.overlay_q, self.client, lambda: self.status)
+        overlay = Overlay(self.overlay_q, self.client, lambda: self.status, on_exit=self._stop_tray)
         threading.Thread(target=overlay.run, daemon=True).start()
         Item = pystray.MenuItem
         menu = pystray.Menu(

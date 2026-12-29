@@ -1,6 +1,7 @@
 import asyncio
 import subprocess
 import types
+from pathlib import Path
 
 from ogk_win import processes
 
@@ -31,6 +32,8 @@ def test_service_avoids_the_default_event_loop_and_uninstalls_with_a_console(mon
     ran, errors, started = [], [], []
     for name, value in (("DETACHED_PROCESS", 0x8), ("CREATE_NEW_PROCESS_GROUP", 0x200), ("CREATE_NO_WINDOW", 0x08000000)):
         monkeypatch.setattr(subprocess, name, value, raising=False)  # chỉ có sẵn trên Windows
+    (tmp_path / "Temp").mkdir()
+    monkeypatch.setenv("SystemRoot", str(tmp_path))  # nơi ghi nhật ký gỡ
     monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: started.append((argv, kw["creationflags"])))
     monkeypatch.setattr(asyncio.events, "new_event_loop", proactor)
     monkeypatch.setattr(ws, "servicemanager",
@@ -41,6 +44,22 @@ def test_service_avoids_the_default_event_loop_and_uninstalls_with_a_console(mon
     assert ran == [True] and errors == []
     (argv, flags), = started
     assert argv[-1].endswith("uninstall.ps1") and flags & 0x08000000 and not flags & 0x8
+
+
+def test_service_stop_reports_pending_and_stops_the_runtime(monkeypatch):
+    from service import win_service as ws
+    monkeypatch.setattr(ws, "win32service", types.SimpleNamespace(SERVICE_STOP_PENDING=3), raising=False)
+    svc, got = object.__new__(ws.OGKService), []
+    svc.ReportServiceStatus = lambda status, waitHint: got.append(status)
+    svc.runtime = types.SimpleNamespace(request_stop=lambda: got.append("stop"))
+    svc.SvcStop()
+    assert got == [3, "stop"]
+
+
+def test_powershell_scripts_keep_the_utf8_bom():
+    # PowerShell 5.1 đọc tệp không có BOM theo bảng mã ANSI: byte 0x91 trong chữ "đ" thành dấu nháy, script hỏng cú pháp
+    scripts = list((Path(__file__).parents[2] / "agent").glob("*.ps1"))
+    assert scripts and [p.name for p in scripts if not p.read_bytes().startswith(b"\xef\xbb\xbf")] == []
 
 
 def test_kill_tree_survives_access_denied(monkeypatch):

@@ -30,9 +30,11 @@ $PolicyValues = @(
 # "service:running", "service:enabled", "ca:<thumbprint>", "dir:<đường dẫn>".
 $script:Left = @()
 
-function Step([int]$n, [string]$text) { Write-Host "[$n/5] $text" -ForegroundColor Cyan }
-function Ok([string]$text) { Write-Host "      $text" }
-function Warn([string]$text) { Write-Host "      CHƯA XONG: $text" -ForegroundColor Yellow }
+$StepLog = Join-Path $env:windir 'Temp\ogk-uninstall-steps.log'
+function LogLine([string]$msg) { Add-Content -Path $StepLog -Value "$(Get-Date -Format 'HH:mm:ss') $msg" -Encoding UTF8 -ErrorAction SilentlyContinue }
+function Step([int]$n, [string]$text) { LogLine "[$n/5] $text"; Write-Host "[$n/5] $text" -ForegroundColor Cyan }
+function Ok([string]$text) { LogLine "  OK: $text"; Write-Host "      $text" }
+function Warn([string]$text) { LogLine "  WARN: $text"; Write-Host "      CHƯA XONG: $text" -ForegroundColor Yellow }
 
 function Stop-OgkService([int]$TimeoutSec) {
     # Tắt trước để Service Recovery không bật lại; chờ tiến trình service thoát hẳn (có giới hạn) để
@@ -161,11 +163,15 @@ Step 1 'Dừng service OGKAgent và tray'
 Stop-OgkService -TimeoutSec 60
 Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
     ($_.CommandLine -like '*-m tray.main*') -or ($_.CommandLine -like '*-m tray.webview*')
-} | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null }
+} | ForEach-Object {
+    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    Invoke-CimMethod -InputObject $_ -MethodName Terminate -ErrorAction SilentlyContinue | Out-Null
+}
 
 Step 2 'Xóa service'
 if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) { sc.exe delete $Svc | Out-Null }
 Remove-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\$Svc" -Recurse -Force -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 5 -and (Get-Service -Name $Svc -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
 if (Get-Service -Name $Svc -ErrorAction SilentlyContinue) {
     Ok 'Service đã được đánh dấu xóa; Windows xóa hẳn sau khi tiến trình thoát hoặc khi khởi động lại.'
 } else { Ok 'Không còn service OGKAgent.' }
@@ -191,7 +197,11 @@ if ($KeepCa) {
 
 Step 5 "Xóa $InstallRoot và $DataDir"
 foreach ($d in $InstallRoot, $DataDir) {
-    Remove-Item -Path $d -Recurse -Force -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 5 -and (Test-Path $d); $i++) {
+        try { Remove-Item -Path $d -Recurse -Force -ErrorAction Stop }
+        catch { LogLine "  ERR($d): $($_.Exception.Message)" }
+        if (Test-Path $d) { Start-Sleep -Seconds 1 }
+    }
     if (Test-Path $d) { Warn "còn thư mục $d (file đang được dùng?); xóa tay sau khi khởi động lại."; $script:Left += "dir:$d" }
     else { Ok "Đã xóa $d." }
 }

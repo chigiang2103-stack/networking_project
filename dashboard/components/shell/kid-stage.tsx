@@ -12,6 +12,7 @@ import {
   ConsentCard,
   Mascot,
   MyRequests,
+  MyTasks,
   Reopen,
   WrongBlockButton,
 } from "@/components/kid"
@@ -24,8 +25,9 @@ import { useNow } from "@/hooks/use-now"
 import { api, ApiError } from "@/lib/api"
 import { groupStates } from "@/lib/groups"
 import { dayState, vnMinute } from "@/lib/schedule"
+import { kidTasks } from "@/lib/tasks"
 import { formatMinutes, formatSeconds } from "@/lib/time"
-import type { KidMe, KidRequest, Report } from "@/lib/types"
+import type { KidMe, KidRequest, Report, Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const PAGES: Record<string, [string, string]> = {
@@ -163,7 +165,12 @@ function KidDay({ k, now }: { k: KidMe; now: Date }) {
           row={k.schedule_today}
           use={k.use_by_slot}
           minute={minute}
-          marker={<Mascot asleep={s.kind !== "open"} className="size-14" />}
+          marker={
+            <Mascot
+              asleep={s.kind !== "open" || undefined}
+              className="size-14"
+            />
+          }
         />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -179,7 +186,7 @@ function KidDay({ k, now }: { k: KidMe; now: Date }) {
   )
 }
 
-/** Moon over the hours of rest, sun over midday; they sit in the space above the strip. */
+/** Moon over the hours of rest, sun over midday (not in Tối, where the owl sleeps); above the strip. */
 function Sky({ row, minute }: { row: string; minute: number }) {
   const clear = (slot: number) => Math.abs(slot - minute / 30) > 5 // the owl is standing there
   const moon = (slot: number) =>
@@ -204,7 +211,7 @@ function Sky({ row, minute }: { row: string; minute: number }) {
       {row[24] === "1" && clear(24) && (
         <svg
           viewBox="0 0 32 32"
-          className="absolute top-2 left-1/2 size-8 -translate-x-1/2"
+          className="absolute top-2 left-1/2 size-8 -translate-x-1/2 dark:hidden"
         >
           <circle cx="16" cy="16" r="7" fill="#eeb03c" />
           <path
@@ -234,10 +241,15 @@ export function KidStage({ children }: { children: React.ReactNode }) {
       token ? Promise.resolve(null) : kidApi<KidRequest[]>("/api/kid/requests"),
     [pathname, token]
   )
+  const tasks = useLoad(
+    () => (token ? Promise.resolve(null) : kidApi<Task[]>("/api/kid/tasks")),
+    [pathname, token]
+  )
   const [parent, setParent] = useState(false)
   const now = useNow()
   const reloadMe = me.reload
   const reloadReqs = reqs.reload
+  const reloadTasks = tasks.reload
 
   useEffect(() => {
     // a parent previewing this screen can switch back; a child alone gets no such button
@@ -248,9 +260,10 @@ export function KidStage({ children }: { children: React.ReactNode }) {
     const t = setInterval(() => {
       reloadMe()
       reloadReqs()
+      reloadTasks()
     }, 30_000) // bố mẹ answer from their own screen
     return () => clearInterval(t)
-  }, [reloadMe, reloadReqs])
+  }, [reloadMe, reloadReqs, reloadTasks])
 
   const page = PAGES[pathname]
   useEffect(() => {
@@ -271,6 +284,7 @@ export function KidStage({ children }: { children: React.ReactNode }) {
   const states = k
     ? groupStates(k.quota_groups, k.windows, k.groups_today, now)
     : []
+  const myTasks = kidTasks(tasks.data ?? [], now)
 
   return (
     <div className="min-h-dvh">
@@ -337,6 +351,9 @@ export function KidStage({ children }: { children: React.ReactNode }) {
               >
                 {!k.consent_at && (
                   <ConsentCard nickname={k.nickname} onDone={me.reload} />
+                )}
+                {myTasks.length > 0 && (
+                  <MyTasks items={myTasks} reload={tasks.reload} />
                 )}
                 <section className={CARD} aria-labelledby="k-ask">
                   <h2 id="k-ask" className="font-kid text-xl font-semibold">

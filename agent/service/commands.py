@@ -17,6 +17,7 @@ class CommandHandler:
         raw = store.get_secret("break_until")  # survives a restart in the middle of a break
         self.break_until = datetime.fromisoformat(raw) if raw else None
         self.pending_acks: list[int] = []  # executed but not yet acknowledged to the server
+        self.granted: list[int] = []  # minutes just added; the enforcer tells the child and empties it
 
     def handle(self, cmd: dict) -> bool:
         """Run a server command once; returns False for a repeated cmd_id or unknown type."""
@@ -41,6 +42,7 @@ class CommandHandler:
             minutes = int(cmd.get("minutes") or 0)
             self._st.add_bonus(minutes)
             self._events.record("override_granted", "add_minutes", minutes * 60)
+            self.granted.append(minutes)
         elif t == "wipe_local":
             self._store.wipe_local()
             self._st.__init__({})

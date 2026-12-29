@@ -17,6 +17,8 @@ log = logging.getLogger("ogk.tray.overlay")
 TITLE_FONT = ("Segoe UI", 14, "bold")
 BODY_FONT = ("Segoe UI", 12)
 PAD = {"padx": 16, "pady": 8}
+EYE_SEC = 20
+SCHEDULE_SEC = 10
 
 
 def grace_should_close(left_sec: int, seen_grace: bool, state: str | None) -> bool:
@@ -25,12 +27,21 @@ def grace_should_close(left_sec: int, seen_grace: bool, state: str | None) -> bo
     return left_sec <= 0 or (seen_grace and state == "ok")
 
 
+def eye_should_close(left_sec: int, grace_open: bool) -> bool:
+    """Đóng khi hết đếm ngược, hoặc khi cửa sổ ân hạn mở ở cùng góc: lời nhắc lưu bài quan trọng hơn."""
+    return left_sec <= 0 or grace_open
+
+
+def is_open(win) -> bool:
+    return win is not None and bool(win.winfo_exists())
+
+
 class Overlay:
     def __init__(self, q: queue.Queue, client, get_status):
         self.q = q
         self.client = client
         self.get_status = get_status
-        self.grace_win = None
+        self.grace_win = self.eye_win = None
 
     def run(self) -> None:
         try:
@@ -81,11 +92,12 @@ class Overlay:
             tk.Button(row, text=text, font=BODY_FONT, command=cmd, padx=12).pack(side="left", padx=6)
 
     # --- các loại yêu cầu ---
-    def _on_message(self, payload) -> None:
+    def _on_message(self, payload) -> tk.Toplevel:
         title, text = payload
         w = self._window(title)
         tk.Label(w, text=text, font=BODY_FONT, wraplength=380, justify="left").pack(**PAD)
         self._buttons(w, (M.OK, w.destroy))
+        return w
 
     def _on_about(self, _payload) -> None:
         w = self._window(M.ABOUT_TITLE, topmost=False)
@@ -99,6 +111,12 @@ class Overlay:
             self._blocked(n)
         elif n["kind"] == "grace":
             self._grace()
+        elif n["kind"] == "schedule":
+            # Khóa sau khoảng 5 giây, nên không đếm ngược 60 giây; cũng không có nút xin thêm giờ vì giờ
+            # được thêm không mở được khung giờ. Tự đóng để lần sau mở máy em không thấy câu cũ.
+            self.root.after(SCHEDULE_SEC * 1000, self._on_message((n["title"], n["message"])).destroy)
+        elif n["kind"] == "eye_break":
+            self._eye_break(n)
         else:  # reply và các loại khác cần cửa sổ
             title = M.REPLY_TITLE if n["kind"] == "reply" else n["title"]
             self._on_message((title, n["message"]))
@@ -125,7 +143,7 @@ class Overlay:
     def _grace(self) -> None:
         # Cửa sổ nhỏ ở góc, luôn trên cùng nhưng KHÔNG chiếm màn hình, KHÔNG giữ bàn phím
         # (không grab_set) để em còn lưu bài.
-        if self.grace_win is not None and self.grace_win.winfo_exists():
+        if is_open(self.grace_win):
             return
         left = [(self.get_status() or {}).get("grace_left_sec") or 60]
         seen_grace = [False]
@@ -149,6 +167,27 @@ class Overlay:
             left[0] -= 1
             w.after(1000, tick)
         tick()
+
+    def _eye_break(self, n: dict) -> None:
+        # Như cửa sổ ân hạn: ở góc, luôn trên cùng, KHÔNG giữ bàn phím; em đang gõ vẫn gõ tiếp được.
+        if is_open(self.eye_win) or is_open(self.grace_win):
+            return
+        w = self.eye_win = self._window(n["title"])
+        w.geometry(f"+{w.winfo_screenwidth() - 420}+{w.winfo_screenheight() - 300}")
+        tk.Label(w, text=n["message"], font=BODY_FONT, wraplength=360, justify="left").pack(**PAD)
+        label = tk.Label(w, font=TITLE_FONT)
+        label.pack(**PAD)
+        self._buttons(w, (M.OK, w.destroy))
+
+        def tick(left: int) -> None:
+            if not w.winfo_exists():
+                return
+            if eye_should_close(left, is_open(self.grace_win)):
+                w.destroy()
+                return
+            label.config(text=M.EYE_LEFT.format(sec=left))
+            self.root.after(1000, tick, left - 1)  # hẹn trên root: hẹn trên w thì Tcl báo lỗi khi em đóng sớm
+        tick(EYE_SEC)
 
     def _on_uninstall(self, _payload) -> None:
         w = self._window(M.UNINSTALL_TITLE)

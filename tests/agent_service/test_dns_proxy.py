@@ -34,7 +34,7 @@ def policy_mgr(tmp_path, store, clock, notices, audit, domains):
     return PolicyManager(store, clock, str(p), notices, audit.add)
 
 
-async def ask(port, name, qtype="A", udp=True):
+async def ask(port, name, qtype="A", udp=True, host="127.0.0.1"):
     data = DNSRecord.question(name, qtype).pack()
     loop = asyncio.get_running_loop()
     if udp:
@@ -45,12 +45,12 @@ async def ask(port, name, qtype="A", udp=True):
                 t.sendto(data)
             def datagram_received(s, d, a):
                 s.fut.set_result(d)
-        t, p = await loop.create_datagram_endpoint(P, remote_addr=("127.0.0.1", port))
+        t, p = await loop.create_datagram_endpoint(P, remote_addr=(host, port))
         try:
             return DNSRecord.parse(await asyncio.wait_for(p.fut, 3))
         finally:
             t.close()
-    r, w = await asyncio.open_connection("127.0.0.1", port)
+    r, w = await asyncio.open_connection(host, port)
     w.write(struct.pack("!H", len(data)) + data)
     (n,) = struct.unpack("!H", await r.readexactly(2))
     out = DNSRecord.parse(await r.readexactly(n))
@@ -88,6 +88,14 @@ def test_blocked_domain_zero_ip_event_and_single_notice(tmp_path, store, clock, 
     kinds = [n["kind"] for n in notices.drain() if n["kind"] != "fallback"]
     assert kinds == ["blocked_domain"]
     assert [e["type"] for e in store.pending_events() if e["type"] == "blocked_domain"] == ["blocked_domain"]
+
+
+def test_ipv6_loopback_is_filtered_too(tmp_path, store, clock, notices, audit, events):
+    async def body(proxy, up):
+        for udp in (True, False):
+            r = await ask(proxy.port, "blocked-sim-01.example", udp=udp, host="::1")
+            assert str(r.rr[0].rdata) == "0.0.0.0"
+    scenario(tmp_path, store, clock, notices, audit, events, BASE, body)
 
 
 def test_canary_nxdomain(tmp_path, store, clock, notices, audit, events):

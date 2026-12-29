@@ -1,3 +1,5 @@
+import asyncio
+import subprocess
 import types
 
 from ogk_win import processes
@@ -12,6 +14,33 @@ def test_win_service_imports_off_windows_and_routes_session_events():
     svc.SvcOtherEx(ws.SERVICE_CONTROL_SESSIONCHANGE, 7, (3,))
     svc.SvcOtherEx(1, 7, None)  # điều khiển khác: bỏ qua
     assert got == [(7, 3)]
+
+
+def test_service_avoids_the_default_event_loop_and_uninstalls_with_a_console(monkeypatch, tmp_path):
+    # pythonservice.exe gọi SvcDoRun ngoài luồng chính: với Python 3.11/3.12 vòng lặp mặc định của Windows ném lỗi này
+    # uninstall.ps1 cần console (ẩn): DETACHED_PROCESS không cho console nào
+    from service import win_service as ws
+
+    def proactor():
+        raise ValueError("set_wakeup_fd only works in main thread of the main interpreter")
+
+    async def run():
+        ran.append(True)
+        (tmp_path / "uninstall.ok").write_text("ok")  # phụ huynh đã xác nhận gỡ
+
+    ran, errors, started = [], [], []
+    for name, value in (("DETACHED_PROCESS", 0x8), ("CREATE_NEW_PROCESS_GROUP", 0x200), ("CREATE_NO_WINDOW", 0x08000000)):
+        monkeypatch.setattr(subprocess, name, value, raising=False)  # chỉ có sẵn trên Windows
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: started.append((argv, kw["creationflags"])))
+    monkeypatch.setattr(asyncio.events, "new_event_loop", proactor)
+    monkeypatch.setattr(ws, "servicemanager",
+                        types.SimpleNamespace(LogInfoMsg=lambda m: None, LogErrorMsg=errors.append))
+    monkeypatch.setattr(ws, "_make_runtime", lambda: (types.SimpleNamespace(data_dir=lambda: str(tmp_path)),
+                                                      types.SimpleNamespace(run=run)))
+    object.__new__(ws.OGKService).SvcDoRun()
+    assert ran == [True] and errors == []
+    (argv, flags), = started
+    assert argv[-1].endswith("uninstall.ps1") and flags & 0x08000000 and not flags & 0x8
 
 
 def test_kill_tree_survives_access_denied(monkeypatch):

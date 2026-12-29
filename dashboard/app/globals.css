@@ -118,3 +118,100 @@
     @apply font-sans;
     }
 }
+
+/* Cú Ốc: awake it blinks, asleep it breathes and dreams. The still picture is right without any motion. */
+.owl-open,
+.owl-shut {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.owl-shut,
+.owl-z {
+  opacity: 0;
+}
+:is([data-owl="asleep"], .dark [data-owl="auto"]) {
+  .owl-open {
+    opacity: 0;
+  }
+  .owl-shut,
+  .owl-z {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .owl-open {
+    animation: owl-blink 5s linear infinite;
+  }
+  .owl-walk {
+    transform-origin: bottom;
+    animation: owl-walk 0.36s ease-in-out infinite alternate;
+  }
+  :is([data-owl="asleep"], .dark [data-owl="auto"]) {
+    transform-origin: bottom;
+    animation: owl-breathe 2.4s ease-in-out infinite alternate;
+    .owl-open {
+      animation: owl-close 0.7s ease-in both;
+    }
+    .owl-shut {
+      animation: owl-appear 0.2s linear 0.6s both;
+    }
+    .owl-z {
+      animation: owl-dream 3.2s ease-out 1s infinite both;
+    }
+  }
+}
+@keyframes owl-blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes owl-close {
+  from {
+    opacity: 1;
+  }
+  95% {
+    opacity: 1;
+    transform: scaleY(0.1);
+  }
+  to {
+    opacity: 0;
+    transform: scaleY(0.1);
+  }
+}
+@keyframes owl-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes owl-breathe {
+  to {
+    transform: scale(1.02, 0.96);
+  }
+}
+@keyframes owl-dream {
+  from {
+    opacity: 0;
+    transform: translate(-6px, 8px);
+  }
+  40%,
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(2px, -6px);
+  }
+}
+@keyframes owl-walk {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}

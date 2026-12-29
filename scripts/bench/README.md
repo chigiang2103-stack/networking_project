@@ -2,12 +2,12 @@
 
 Chạy từ gốc repo: `.venv/bin/python` trên macOS/Linux; trên máy trẻ dùng Python chung đã cài cho agent (`py -3`).
 Mỗi script ghi một file CSV (`--out`) và in bảng tóm tắt `n, min, p50, p95, max, mean`. Mặc định >= 30 mẫu.
-Xem `--help` của từng script để biết đủ tham số. Số liệu đưa vào báo cáo phải lấy từ các lần chạy thật,
-không ước lượng.
+Xem `--help` của từng script để biết đủ tham số.
 
-Trạng thái: bốn script đo độ trễ đã được chạy thử trên macOS với server + agent tích hợp (agent dùng `FakeWinAdapter`),
-chỉ để kiểm tra script chạy đúng; riêng `agent_resources.py` chưa chạy vì venv macOS chưa cài `psutil`.
-Chưa có số đo nào trên VM Windows/LAN thật: nhóm cần đo lại và điền kết quả.
+CPU, RAM và độ trễ DNS đo trên một laptop Windows ngày 25/12/2026. Độ trễ chính sách và lệnh khẩn đo ngày 29/12/2026,
+máy chủ trên Mac, agent trên cùng laptop đó; từng mẫu nằm trong `docs/so_lieu/windows_29-12_*.csv`.
+
+`mo_phong.py` chạy các kịch bản trên macOS (mã agent và máy chủ thật, lớp Windows giả lập), ghi vào `docs/so_lieu/mo_phong_*.csv`. Khi dùng số này phải ghi rõ là mô phỏng.
 
 | Phép đo | Lệnh | Ghi chú điều kiện đo |
 |---|---|---|
@@ -21,13 +21,9 @@ Chưa có số đo nào trên VM Windows/LAN thật: nhóm cần đo lại và �
 - Rảnh: máy trẻ đăng nhập, không mở ứng dụng nặng, không tải file; đo 5 phút.
 - Cao điểm: trong 5 phút đo, mở một trình duyệt với khoảng 10 tab, phát một video, đồng thời chạy
   `dns_latency.py` với `--samples 500`.
-Ghi rõ cấu hình máy (CPU, RAM, Windows), kiểu mạng (LAN/Wi-Fi) và giờ đo vào báo cáo.
 
-Giới hạn cần nêu trong báo cáo:
+Giới hạn:
 - `policy_latency.py` đo tới lúc `applied_version` của thiết bị đổi. Agent gửi heartbeat ngay sau khi áp chính sách
   nhận qua WebSocket nên số đo sát độ trễ thật; nếu WebSocket đang đứt, số đo sẽ theo chu kỳ heartbeat (60 giây).
 - `command_latency.py` đo tới lúc server đẩy được lệnh xuống WebSocket (`delivered: true`), vì API phụ huynh
-  không trả `acked_at`.
-
-Điền kết quả vào `docs/BaoCaoKyThuatMang.md`: lấy dòng p50/p95 của bảng in ra (hoặc tính lại từ CSV), điền vào bảng
-đo hiệu năng của báo cáo, và đính kèm các file CSV làm phụ lục.
+  không trả `acked_at`. Giờ máy con xác nhận lấy từ cột `acked_at` của bảng `command` trong cơ sở dữ liệu máy chủ.

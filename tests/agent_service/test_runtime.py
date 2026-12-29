@@ -1,11 +1,13 @@
 import asyncio
 import json
 import threading
+import time
 import urllib.request
 
 import pytest
 
 from service.config import AgentConfig
+from service.notices import NoticeQueue
 from service.runtime import AgentRuntime
 from service.store import Store
 
@@ -73,6 +75,25 @@ def test_enrolled_applies_dns_and_restores_on_stop(adapter, tmp_path):
     drive(rt, check)
     assert seen["dns"] == {"Wi-Fi": ["127.0.0.1"]}
     assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]} and not adapter.firewall
+
+
+def test_filter_turns_on_when_the_network_comes_up_after_the_service(adapter, tmp_path, monkeypatch):
+    _enrolled(adapter, tmp_path)
+    said = []
+    monkeypatch.setattr(NoticeQueue, "push", lambda self, kind, title, *a, **k: said.append(title))
+    adapter.dns = {}  # after a reboot the service runs before Wi-Fi is connected
+    rt = AgentRuntime(adapter, cfg(adapter, tmp_path), sync_interval=0.05, watchdog_interval=0.05, tray_interval=0.05)
+    seen = {}
+
+    def check():
+        seen["no_network"] = dict(adapter.dns), adapter.firewall
+        adapter.dns = {"Wi-Fi": ["192.0.2.53"]}
+        time.sleep(0.5)
+        seen["network"] = dict(adapter.dns), adapter.firewall
+    drive(rt, check)
+    assert seen == {"no_network": ({}, False), "network": ({"Wi-Fi": ["127.0.0.1"]}, True)}
+    assert said.count("Chưa bật được lọc tên miền") == 1  # told once, not at every try
+    assert adapter.dns == {"Wi-Fi": ["192.0.2.53"]} and not adapter.firewall  # put back on stop
 
 
 def test_busy_dns_port_leaves_dns_untouched(adapter, tmp_path):

@@ -12,7 +12,7 @@ from cryptography.x509.oid import NameOID
 
 from ogk_core.screentime import ScreenTime
 from svc_helpers import PUB_B64, signed
-from service.api_client import ApiClient, PinMismatch, spki_sha256_of
+from service.api_client import ApiClient, ApiError, PinMismatch, spki_sha256_of
 from service.commands import CommandHandler
 from service.config import AgentConfig
 from service.enrollment import enroll
@@ -229,29 +229,57 @@ def test_revoked_stops_sync_and_notifies(syncenv):
     assert srv.hb == [] and [n["kind"] for n in notices.drain()] == ["info"]
 
 
-def test_enroll_stores_secrets_and_policy(adapter, tmp_path, monkeypatch):
+def _pair(adapter, tmp_path, monkeypatch, body, sig, device_id=5, status=200):
+    """Run the real enroll() against a server that hands out this policy; return what it was sent."""
     import service.enrollment as en
-    body, sig = signed(1)
     seen = {}
 
     def h(r):
         p = r.url.path
         if p == "/api/enroll":
             seen["body"] = json.loads(r.content)
-            return httpx.Response(200, json={"device_id": 5, "access_token": "a", "refresh_token": "r",
+            return httpx.Response(status, json={"device_id": device_id, "access_token": "a", "refresh_token": "r",
                                              "policy_pubkey": PUB_B64, "server_time": "2026-11-11T03:00:00Z"})
-        return httpx.Response(200, json={"version": 1, "body": body, "signature": sig})
+        return httpx.Response(200, json={"version": body["version"], "body": body, "signature": sig})
 
-    real = en.ApiClient
-    monkeypatch.setattr(en, "ApiClient", lambda c, s: real(c, s, mkclient(h)))
+    monkeypatch.setattr(en, "ApiClient", lambda c, s: ApiClient(c, s, mkclient(h)))
     (tmp_path / "default_policy.json").write_text(open("data/default_policy.json").read())
     cfg = AgentConfig("https://ogk.test", "00", "ca.pem", adapter.data_dir(), str(tmp_path))
     asyncio.run(enroll(adapter, cfg, "ABCD-EFGH", "May-lab"))
+    return seen
+
+
+def test_enroll_stores_secrets_and_policy(adapter, tmp_path, monkeypatch):
+    seen = _pair(adapter, tmp_path, monkeypatch, *signed(1))
     from service.store import Store
     s = Store(adapter)
     assert s.get_secret("device_id") == "5" and s.get_secret("refresh_token") == "r"
     assert s.load_policy()[0] == 1
     assert seen["body"]["fp_hash"] == hashlib.sha256(b"guid-1234ogk-fp-v1").hexdigest()
+
+
+@pytest.mark.parametrize("version, child_id", [(3, 3), (1, 9)])  # server set up again; another child
+def test_pairing_again_drops_rules_and_commands_of_the_old_pairing(adapter, tmp_path, monkeypatch, version, child_id):
+    from service.store import Store
+    _pair(adapter, tmp_path, monkeypatch, *signed(3, author="lần ghép cũ"))
+    s = Store(adapter)
+    s.mark_cmd(1)
+    s.enqueue_event({"idem_key": "chua-gui"})
+    s.close()
+    _pair(adapter, tmp_path, monkeypatch, *signed(version, child_id=child_id, author="lần ghép mới"), device_id=6)
+    s = Store(adapter)
+    assert s.load_policy()[1]["author"] == "lần ghép mới" and s.get_secret("child_id") == str(child_id)
+    assert not s.cmd_seen(1)  # the new server numbers its commands from 1 again
+    assert s.queue_len() == 1  # events not sent yet are kept
+
+
+def test_refused_code_keeps_the_rules_of_the_current_pairing(adapter, tmp_path, monkeypatch):
+    from service.store import Store
+    _pair(adapter, tmp_path, monkeypatch, *signed(3))
+    with pytest.raises(ApiError):
+        _pair(adapter, tmp_path, monkeypatch, *signed(1), status=400)
+    s = Store(adapter)
+    assert s.load_policy()[0] == 3 and s.get_secret("child_id") == "3" and s.get_secret("device_id") == "5"
 
 
 def test_heartbeat_command_acked_in_next_heartbeat_and_not_rerun(syncenv):

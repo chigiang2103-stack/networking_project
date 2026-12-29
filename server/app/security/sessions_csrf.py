@@ -13,10 +13,10 @@ SESSION_COOKIE = "ogk_session"
 SESSION_TTL = timedelta(hours=12)
 
 
-def create_session(db: DbSession, parent_id: int, ip: str, now) -> tuple[str, str]:
+def create_session(db: DbSession, parent_id: int, now) -> tuple[str, str]:
     raw, h = new_opaque()
     csrf, _ = new_opaque()
-    db.add(m.Session(id_hash=h, parent_id=parent_id, csrf_token=csrf, ip=ip,
+    db.add(m.Session(id_hash=h, parent_id=parent_id, csrf_token=csrf,
                      expires_at=now + SESSION_TTL))
     db.commit()
     return raw, csrf

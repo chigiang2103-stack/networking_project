@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Check, Globe, Send } from "lucide-react"
 import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -16,7 +17,7 @@ import { api, ApiError, errText, send } from "@/lib/api"
 import { normalizeDomain } from "@/lib/domain"
 import { kidFont } from "@/lib/kid-font"
 import { formatVnDate } from "@/lib/time"
-import type { KidMe, KidRequest } from "@/lib/types"
+import type { KidMe, KidRequest, Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export const CARD = "rounded-xl border bg-card p-5"
@@ -25,7 +26,8 @@ const BTN =
 const FIELD =
   "h-12 w-full rounded-lg border border-input bg-card px-4 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 
-/** Cú Ốc, the OGK owl: stands at "now" on the child's strip, asleep when the computer rests. */
+/** Cú Ốc, the OGK owl: stands at "now" on the child's strip, asleep when the computer rests.
+ *  Without `asleep` it follows the theme: awake in Sáng, asleep in Tối (the motion is in globals.css). */
 export function Mascot({
   asleep,
   className,
@@ -34,7 +36,12 @@ export function Mascot({
   className?: string
 }) {
   return (
-    <svg viewBox="0 0 96 96" aria-hidden className={className}>
+    <svg
+      viewBox="0 0 96 96"
+      aria-hidden
+      data-owl={asleep === undefined ? "auto" : asleep ? "asleep" : "awake"}
+      className={cn("overflow-visible", className)}
+    >
       <path d="M20 40 24 10 42 26ZM76 40 72 10 54 26Z" fill="#7a5236" />
       <ellipse cx="48" cy="56" rx="32" ry="34" fill="#8f6344" />
       <path
@@ -44,22 +51,29 @@ export function Mascot({
       <ellipse cx="48" cy="70" rx="18" ry="18" fill="#f0dcc2" />
       <circle cx="35" cy="44" r="13" fill="#fff" />
       <circle cx="61" cy="44" r="13" fill="#fff" />
-      {asleep ? (
-        <path
-          d="M28 45q7 6 14 0M54 45q7 6 14 0"
-          fill="none"
-          stroke="#2b1d12"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      ) : (
-        <>
-          <circle cx="37" cy="45" r="6" fill="#2b1d12" />
-          <circle cx="59" cy="45" r="6" fill="#2b1d12" />
-          <circle cx="39" cy="43" r="2" fill="#fff" />
-          <circle cx="61" cy="43" r="2" fill="#fff" />
-        </>
-      )}
+      <g className="owl-open">
+        <circle cx="37" cy="45" r="6" fill="#2b1d12" />
+        <circle cx="59" cy="45" r="6" fill="#2b1d12" />
+        <circle cx="39" cy="43" r="2" fill="#fff" />
+        <circle cx="61" cy="43" r="2" fill="#fff" />
+      </g>
+      <path
+        className="owl-shut"
+        d="M28 45q7 6 14 0M54 45q7 6 14 0"
+        fill="none"
+        stroke="#2b1d12"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <path
+        className="owl-z"
+        d="M80 12h8l-8 10h8M92-4h6l-6 7h6"
+        fill="none"
+        stroke="#8d9bc4"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
       <path d="M43 53h10l-5 9Z" fill="#e39a2d" />
       <path
         d="M38 90v5M44 90v5M52 90v5M58 90v5"
@@ -118,6 +132,7 @@ export function ConsentCard({
         {[
           "Giúp em dùng máy vừa đủ giờ",
           "Ghi tên ứng dụng và trang web em mở",
+          "Ghi nhiệm vụ bố mẹ giao và lúc em báo làm xong",
           "Không ghi em gõ gì, không chụp màn hình",
           "Em và bố mẹ xem cùng một thông tin",
           "Em xin thêm giờ, báo chặn nhầm ở đây",
@@ -431,6 +446,81 @@ export function MyRequests({
           })}
         </ul>
       )}
+    </section>
+  )
+}
+
+function MyTask({ t, reload }: { t: Task; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  async function done() {
+    setBusy(true) // stays on after a success: the new list turns the button into "Chờ bố mẹ xem"
+    try {
+      await send(`/api/kid/tasks/${t.id}/done`, "POST")
+      toast.success("Đã báo bố mẹ, em chờ chút nhé")
+    } catch (e) {
+      toast.error(
+        e instanceof ApiError && e.status === 404
+          ? "Bố mẹ đã xóa nhiệm vụ này rồi"
+          : errText(e)
+      )
+      setBusy(false)
+    }
+    reload()
+  }
+  return (
+    <li className="flex flex-col gap-2 py-3">
+      <p id={`task-${t.id}`} className="font-medium break-words">
+        {t.title}
+      </p>
+      {t.status === "open" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground">
+            Thưởng {t.minutes} phút
+          </span>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={done}
+            aria-describedby={`task-${t.id}`}
+          >
+            <Check aria-hidden /> {busy ? "Đang gửi…" : "Em làm xong rồi"}
+          </Button>
+        </div>
+      ) : (
+        <span
+          className={cn(
+            "self-start rounded-sm px-2 py-0.5 text-xs font-medium",
+            STATUS[t.status === "done" ? "pending" : "approved"][1]
+          )}
+        >
+          {t.status === "done"
+            ? "Chờ bố mẹ xem"
+            : `Đã được thưởng ${t.minutes} phút`}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/** The child only reports a task as done: the minutes come from bố mẹ. */
+export function MyTasks({
+  items,
+  reload,
+}: {
+  items: Task[]
+  reload: () => void
+}) {
+  return (
+    <section aria-labelledby="task-h" className={CARD}>
+      <h2 id="task-h" className="font-kid text-xl font-semibold">
+        Nhiệm vụ được thưởng giờ
+      </h2>
+      <ul className="mt-2 -mb-2 flex flex-col divide-y">
+        {items.map((t) => (
+          // the status in the key gives a task bố mẹ send back a working button again
+          <MyTask key={`${t.id}-${t.status}`} t={t} reload={reload} />
+        ))}
+      </ul>
     </section>
   )
 }

@@ -10,7 +10,7 @@ async def wipe_child(db: Session, owner_id: int, child_id: int, actor: str, ip: 
     child = children.get_child(db, owner_id, child_id)
     counts = {name: db.execute(delete(model).where(model.child_id == child.id)).rowcount
               for name, model in (("events", m.Event), ("requests", m.KidRequest),
-                                  ("daily_usage", m.DailyUsage))}
+                                  ("tasks", m.Task), ("daily_usage", m.DailyUsage))}
     audit.record(db, actor=actor, action="child.data_wipe", child_id=child.id,
                  target=f"child:{child.id}", ip=ip, new=counts)
     devs = list(db.scalars(select(m.Device).where(m.Device.child_id == child.id,

@@ -9,7 +9,7 @@ from .config import Settings, load_settings
 from .db import make_sessionmaker
 from .errors import AuthError, Conflict, NotFound
 from .jobs import retention
-from .routers import admin, auth, children, device, devices, enroll, kid, reports, requests
+from .routers import admin, auth, children, device, devices, enroll, kid, reports, requests, tasks
 from .security.ratelimit import TokenBucket
 from .ws import hub as ws_hub
 
@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(devices.router)
     app.include_router(device.router)
     app.include_router(requests.router)
+    app.include_router(tasks.router)
     app.include_router(reports.router)
     app.include_router(kid.router)
     app.state.hub = ws_hub.Hub()

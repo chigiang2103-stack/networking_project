@@ -43,6 +43,7 @@ export interface PolicyInput {
     weekend_min: number
     groups: Record<string, number | null>
     windows?: Record<string, GroupWindow>
+    eye_break?: boolean // 20-20-20 eye rest; absent (saved before it existed) = on
   }
   schedule: string[]
   apps: { block: AppRule[]; allow: AppRule[]; group_of: Record<string, string> }
@@ -83,6 +84,18 @@ export interface KidRequest {
   status: "pending" | "approved" | "denied" | string
   reply: string | null
   created_at: string
+  resolved_at: string | null
+}
+
+/** Something the parent asks for, worth extra minutes: open → done (the child) → approved (the parent). */
+export interface Task {
+  id: number
+  title: string
+  kind: "chore" | "study" | "other"
+  minutes: number
+  status: "open" | "done" | "approved"
+  created_at: string
+  done_at: string | null
   resolved_at: string | null
 }
 

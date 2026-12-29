@@ -29,6 +29,8 @@ GRACE_TITLE = "Sắp hết giờ rồi"
 GRACE_TEXT = "Sắp hết giờ rồi, em lưu bài lại nhé!"
 GRACE_LEFT = "Máy sẽ nghỉ sau {sec} giây"
 
+EYE_LEFT = "Còn {sec} giây"
+
 REPLY_TITLE = "Bố mẹ trả lời em"
 OK = "Được rồi"
 
@@ -46,6 +48,7 @@ OGK ghi nhận:
   • Tên trang web em vào (ví dụ: youtube.com)
   • Em dùng mỗi thứ bao lâu
   • Em dùng vào lúc nào
+  • Nhiệm vụ bố mẹ giao cho em và lúc em báo đã làm xong
 
 OGK KHÔNG ghi nhận:
   • Những gì em gõ trên bàn phím

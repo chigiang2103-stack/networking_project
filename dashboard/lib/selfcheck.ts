@@ -68,7 +68,7 @@ assert.deepEqual(
     ["game", "Ngoài giờ"],
   ]
 )
-import { applyPreset, matchPreset, recommended } from "./presets"
+import { applyPreset, matchPreset, PRESETS, recommended } from "./presets"
 assert.equal(recommended(2017, new Date("2026-06-01")), "9-11")
 const base = {
   quota: { weekday_min: 90, weekend_min: 120, groups: {} },
@@ -152,7 +152,7 @@ import { appName } from "./app-names"
 assert.equal(appName("mspaint.exe"), "Vẽ (Paint)")
 assert.equal(appName("MSPaint.EXE"), "Vẽ (Paint)")
 assert.equal(appName("truyen-tranh.exe"), "truyen-tranh")
-import { diffLines } from "./audit"
+import { actionLabel, diffLines, kidSentence, targetLabel } from "./audit"
 const law = {
   version: 1,
   quota: { weekday_min: 90, weekend_min: 120, groups: {} },
@@ -235,4 +235,89 @@ assert.deepEqual(
   ),
   [pc]
 )
+const eye = (eye_break: boolean) => ({
+  ...law,
+  quota: { ...law.quota, eye_break },
+})
+assert.equal(applyPreset(eye(false) as never, "9-11").quota.eye_break, false) // the parent's choice survives a preset
+assert.deepEqual(diffLines(law, eye(true)), []) // saved before the eye reminder existed: absent means on
+assert.deepEqual(diffLines(law, eye(false)), ["Nhắc nghỉ mắt: bật → tắt"])
+assert.deepEqual(diffLines(eye(false), eye(true)), ["Nhắc nghỉ mắt: tắt → bật"])
+const said = (action: string, o: unknown, n: unknown, actor = "parent:1") =>
+  kidSentence({ action, actor, old: o, new: n })
+const update = "policy.update"
+assert.equal(said(update, law, eye(true)), "Bố mẹ đã đổi luật dùng máy")
+assert.equal(said(update, law, eye(false)), "Bố mẹ đã đổi lời nhắc nghỉ mắt")
+assert.equal(
+  said(update, law, {
+    ...law,
+    quota: { ...law.quota, eye_break: true, windows: {} },
+    domains: { ...law.domains, block: [], limit_categories: [] },
+  }),
+  "Bố mẹ đã đổi các trang web bị chặn"
+) // the first save fills in every field the default policy lacks
+assert.equal(
+  said(update, law, { ...law, quota: { ...law.quota, weekday_min: 60 } }),
+  "Bố mẹ đã đổi thời gian dùng máy"
+)
+assert.equal(said(update, null, null), "Bố mẹ đã đổi luật dùng máy")
+const chore = { kind: "chore", minutes: 15, title: "Tưới cây" }
+const choreLines = ["Loại: việc nhà", "Số phút: 15", "Việc cần làm: Tưới cây"]
+assert.deepEqual(diffLines(null, chore), choreLines)
+assert.deepEqual(diffLines(chore, null), choreLines) // deleted: the old value is all that tells what it was
+assert.equal(targetLabel("task:3"), "nhiệm vụ số 3")
+for (const [action, o, n, actor, sentence] of [
+  ["task.create", null, chore, "parent:1", "Bố mẹ đã giao cho em nhiệm vụ"],
+  ["task.done", null, chore, "child:1", "Em đã báo làm xong nhiệm vụ"],
+  ["task.return", null, chore, "parent:1", "Bố mẹ đã nhờ em làm lại nhiệm vụ"],
+  [
+    "task.approve",
+    null,
+    chore,
+    "parent:1",
+    "Bố mẹ đã cho em thêm giờ vì làm xong nhiệm vụ",
+  ],
+  ["task.delete", chore, null, "parent:1", "Bố mẹ đã xóa nhiệm vụ"],
+] as const) {
+  assert.notEqual(actionLabel(action), action)
+  assert.equal(said(action, o, n, actor), `${sentence} “Tưới cây”`)
+}
+import { KIND, kidTasks, SUGGESTIONS } from "./tasks"
+import type { Task } from "./types"
+for (const { key } of PRESETS) {
+  assert.ok(SUGGESTIONS[key].length >= 5, key)
+  for (const [title, minutes, kind] of SUGGESTIONS[key]) {
+    assert.ok(title && title.length <= 120, title) // what the server accepts
+    assert.ok(parseMinutes(String(minutes), 5, 60).ok, title)
+    assert.ok(KIND[kind], title)
+  }
+}
+const open: Task = {
+  id: 1,
+  title: "Tưới cây",
+  kind: "chore",
+  minutes: 15,
+  status: "open",
+  created_at: "2026-12-20T03:00:00Z",
+  done_at: null,
+  resolved_at: null,
+}
+const rewarded = (id: number, resolved_at: string): Task => ({
+  ...open,
+  id,
+  status: "approved",
+  resolved_at,
+})
+assert.deepEqual(
+  kidTasks(
+    [
+      open,
+      { ...open, id: 2, status: "done", done_at: "2026-12-20T04:00:00Z" },
+      rewarded(3, "2026-12-28T17:05:00Z"), // 00:05 on 29/12 in Vietnam
+      rewarded(4, "2026-12-28T16:55:00Z"), // 23:55 on 28/12
+    ],
+    new Date("2026-12-28T17:30:00Z") // 00:30 on 29/12
+  ).map((t) => t.id),
+  [1, 2, 3]
+) // unfinished ones however old, rewarded ones only on the day itself
 console.log("selfcheck ok")

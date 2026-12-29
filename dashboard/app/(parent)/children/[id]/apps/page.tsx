@@ -68,6 +68,7 @@ function Editor({
 }) {
   const [weekday, setWeekday] = useState(String(body.quota.weekday_min))
   const [weekend, setWeekend] = useState(String(body.quota.weekend_min))
+  const [eyeBreak, setEyeBreak] = useState(body.quota.eye_break ?? true)
   const [rules, setRules] = useState<Record<string, GroupRule>>(() =>
     Object.fromEntries(
       GROUPS.map((g) => [
@@ -144,10 +145,12 @@ function Editor({
       return {
         ...cur,
         quota: {
+          ...cur.quota,
           weekday_min: Number(weekday),
           weekend_min: Number(weekend),
           groups,
           windows,
+          eye_break: eyeBreak,
         },
         schedule: gridToStrings(grid),
         apps: {
@@ -202,6 +205,22 @@ function Editor({
               onChange={(e) => setWeekend(e.target.value)}
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Nghỉ mắt</CardTitle>
+          <CardDescription>
+            Sau 20 phút bé dùng máy liên tục, góc màn hình nhắc bé nhìn ra xa
+            khoảng 6 mét trong 20 giây; máy không bị khóa.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <label className="flex min-h-8 w-fit items-center gap-3 text-sm">
+            <Switch checked={eyeBreak} onCheckedChange={setEyeBreak} />
+            Nhắc bé nghỉ mắt (20-20-20)
+          </label>
         </CardContent>
       </Card>
 

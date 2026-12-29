@@ -35,7 +35,7 @@ export default function KidRulesPage() {
                 key={`${it.ts}-${i}`}
                 className="flex items-baseline justify-between gap-4 px-5 py-4"
               >
-                <span>{kidSentence(it)}</span>
+                <span className="min-w-0 break-words">{kidSentence(it)}</span>
                 <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
                   {formatVnDate(it.ts)}
                 </span>

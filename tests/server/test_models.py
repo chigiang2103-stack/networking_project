@@ -43,6 +43,9 @@ def test_alembic_head_matches_models(tmp_path):
     url = f"sqlite:///{tmp_path}/t.db"
     subprocess.run([".venv/bin/alembic", "-c", "server/alembic.ini", "upgrade", "head"],
                    check=True, env={"OGK_DB_URL": url, "PATH": ""})
-    tables = {r[0] for r in sqlite3.connect(tmp_path / "t.db").execute(
+    con = sqlite3.connect(tmp_path / "t.db")
+    tables = {r[0] for r in con.execute(
         "select name from sqlite_master where type='table' and name!='alembic_version'")}
     assert tables == set(Base.metadata.tables)
+    for name, table in Base.metadata.tables.items():
+        assert {r[1] for r in con.execute(f"pragma table_info('{name}')")} == set(table.columns.keys()), name

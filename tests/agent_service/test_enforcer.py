@@ -280,12 +280,13 @@ def test_no_hashing_without_sha_rules(env, adapter, fc, monkeypatch):
 def test_schedule_warning_repeats_after_other_lock(env, adapter, fc, notices):
     enf, st, cmds, _ = env({"schedule": ["0" * 48] * 7})
     run(enf, fc, 1)
-    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+    # not "grace": that kind opens a 60 second countdown, and this lock comes after about 5 seconds
+    assert [n["kind"] for n in notices.drain() if n["kind"] in ("grace", "schedule")] == ["schedule"]
     enf.policy._default["schedule"] = ["1" * 48] * 7  # now allowed again
     run(enf, fc, 1)
     enf.policy._default["schedule"] = ["0" * 48] * 7
     run(enf, fc, 1)
-    assert [n["kind"] for n in notices.drain() if n["kind"] == "grace"] == ["grace"]
+    assert [n["kind"] for n in notices.drain() if n["kind"] in ("grace", "schedule")] == ["schedule"]
 
 
 def test_sha_rule_arriving_later_catches_renamed_running_exe(env, adapter, store, fc, notices):
@@ -363,3 +364,90 @@ def test_heartbeat_says_when_control_is_paused(env, adapter):
     assert enf.heartbeat_state() == "active"
     enf.paused = lambda: True
     assert enf.heartbeat_state() == "paused"
+
+
+def eye(notices):
+    return [n for n in notices.drain() if n["kind"] == "eye_break"]
+
+
+def test_eye_break_every_20_minutes_without_recording_anything(env, store, fc, notices):
+    enf, *_ = env()  # no eye_break in the policy, like every policy stored before the field existed: on
+    run(enf, fc, 1200)  # the first tick only starts the clock, so this is one second short of 20 minutes
+    assert eye(notices) == []
+    run(enf, fc, 1)
+    (n,) = eye(notices)
+    assert n["title"] == "Cho mắt nghỉ một chút"
+    assert all(s in n["message"] for s in ("20 phút", "6 mét", "20 giây"))
+    run(enf, fc, 1200)
+    assert len(eye(notices)) == 1
+    assert types(store) == []
+
+
+def test_eye_break_counts_through_pauses_shorter_than_the_idle_limit(env, fc, notices):
+    enf, _, _, idle = env()
+    for _ in range(5):  # a video: the mouse moves only once every 290 s
+        use(enf, idle, fc, None, 290, away=True)
+    assert len(eye(notices)) == 1
+
+
+@pytest.mark.parametrize("stop", ["locked", "idle", "paused", "asleep"])
+def test_eye_break_starts_from_zero_after_a_real_break(env, adapter, fc, notices, stop):
+    enf, _, _, idle = env()
+    run(enf, fc, 1200)
+    if stop == "locked":
+        adapter.session_list = [SessionInfo(1, "kid", False, True)]
+    elif stop == "idle":
+        idle.report(300)
+    elif stop == "paused":
+        enf.paused = lambda: True
+    else:
+        fc.advance(3600)  # no tick at all while the computer sleeps
+    run(enf, fc, 1)
+    adapter.session_list = [SessionInfo(1, "kid", False, False)]
+    idle.report(0)
+    enf.paused = lambda: False
+    run(enf, fc, 1199)
+    assert eye(notices) == []
+    run(enf, fc, 1)
+    assert len(eye(notices)) == 1
+
+
+def test_eye_break_off_counts_nothing(env, fc, notices):
+    quota = {"weekday_min": 90, "weekend_min": 90, "groups": {}}
+    enf, *_ = env({"quota": {**quota, "eye_break": False}})
+    run(enf, fc, 1300)
+    assert eye(notices) == []
+    enf.policy._default["quota"] = {**quota, "eye_break": True}  # switched on: a full 20 minutes from here
+    run(enf, fc, 1199)
+    assert eye(notices) == []
+    run(enf, fc, 1)
+    assert len(eye(notices)) == 1
+
+
+@pytest.mark.parametrize("why", ["grace", "schedule", "lock_now", "take_break"])
+def test_no_eye_break_when_the_computer_is_about_to_lock(env, fc, notices, why):
+    enf, _, cmds, _ = env({"quota": {"weekday_min": 20 if why == "grace" else 90, "weekend_min": 90, "groups": {}}})
+    run(enf, fc, 1200)  # the reminder is due with the next tick
+    if why == "schedule":
+        enf.policy._default["schedule"] = ["0" * 48] * 7
+    elif why != "grace":
+        cmds.handle({"cmd_id": 1, "type": why, "minutes": 15})
+    run(enf, fc, 70)
+    assert eye(notices) == []
+
+
+def test_child_hears_once_about_each_add_minutes_command(env, fc, notices):
+    def told():
+        return [n["message"] for n in notices.drain() if (n["kind"], n["title"]) == ("info", "Em được thêm giờ")]
+    enf, _, cmds, _ = env()
+    cmds.handle({"cmd_id": 3, "type": "add_minutes", "minutes": 10})
+    cmds.handle({"cmd_id": 4, "type": "add_minutes", "minutes": 5})
+    run(enf, fc, 3)
+    assert told() == ["Bố/Mẹ vừa cho em thêm 10 phút dùng máy hôm nay.",
+                      "Bố/Mẹ vừa cho em thêm 5 phút dùng máy hôm nay."]
+    cmds.handle({"cmd_id": 3, "type": "add_minutes", "minutes": 10})  # the server sends it again
+    run(enf, fc, 1)
+    enf, _, cmds, _ = env()  # the service restarts on the same data
+    cmds.handle({"cmd_id": 4, "type": "add_minutes", "minutes": 5})
+    run(enf, fc, 1)
+    assert told() == []

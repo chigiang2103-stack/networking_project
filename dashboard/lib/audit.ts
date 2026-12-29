@@ -15,6 +15,11 @@ const LABELS: Record<string, string> = {
   "command.lift_limit": "Bỏ giới hạn thời gian hôm nay",
   "child.consent": "Bé đồng ý dùng OGK",
   "request.resolve": "Trả lời yêu cầu của bé",
+  "task.create": "Giao nhiệm vụ",
+  "task.done": "Bé báo làm xong nhiệm vụ",
+  "task.return": "Nhờ bé làm lại nhiệm vụ",
+  "task.approve": "Xác nhận nhiệm vụ, thưởng thêm giờ",
+  "task.delete": "Xóa nhiệm vụ",
   "child.data_wipe": "Xóa dữ liệu của bé",
   uninstall: "Gỡ cài đặt ứng dụng",
   uninstall_denied: "Nhập sai mật khẩu gỡ cài đặt",
@@ -40,12 +45,22 @@ const FIELD: Record<string, string> = {
   name: "Tên máy",
   minutes: "Số phút",
   guardian_confirmed: "Xác nhận là người giám hộ",
+  title: "Việc cần làm",
+  kind: "Loại",
+  // how many rows a data wipe deleted
+  events: "Sự kiện",
+  requests: "Yêu cầu",
+  tasks: "Nhiệm vụ",
+  daily_usage: "Bản ghi giờ dùng",
 }
 const VALUE: Record<string, string> = {
   approved: "đồng ý",
   denied: "từ chối",
   more_time: "xin thêm giờ",
   wrong_block: "báo chặn nhầm",
+  chore: "việc nhà",
+  study: "bài tập",
+  other: "việc khác",
   true: "có",
   false: "không",
 }
@@ -63,9 +78,10 @@ export function diffLines(oldV: unknown, newV: unknown): string[] {
       oldV as unknown as PolicyInput,
       newV as unknown as PolicyInput
     )
-  if (isObj(newV))
-    return Object.entries(newV).map(([k, v]) => `${FIELD[k] ?? k}: ${short(v)}`)
-  return newV == null ? [] : [short(newV)]
+  const item = newV ?? oldV // something deleted only has an old value
+  if (isObj(item))
+    return Object.entries(item).map(([k, v]) => `${FIELD[k] ?? k}: ${short(v)}`)
+  return item == null ? [] : [short(item)]
 }
 
 function policyLines(o: PolicyInput, n: PolicyInput): string[] {
@@ -121,6 +137,11 @@ function policyLines(o: PolicyInput, n: PolicyInput): string[] {
       text(n.quota.windows?.[g])
     )
   }
+  change(
+    "Nhắc nghỉ mắt",
+    onOff(o.quota.eye_break ?? true),
+    onOff(n.quota.eye_break ?? true)
+  )
   DAYS.forEach((d, i) =>
     change(`Giờ dùng máy, ${d}`, hours(o.schedule[i]), hours(n.schedule[i]))
   )
@@ -147,12 +168,13 @@ const TARGET: Record<string, string> = {
   policy: "luật phiên bản",
   device: "máy số",
   request: "yêu cầu số",
+  task: "nhiệm vụ số",
   child: "hồ sơ số",
 }
 /** "policy v2" → "luật phiên bản 2", "device:1" → "máy số 1" */
 export const targetLabel = (t: string) =>
   t.replace(
-    /^(policy|device|request|child)(?: v|:)(?=\d)/,
+    /^(policy|device|request|task|child)(?: v|:)(?=\d)/,
     (_, k) => `${TARGET[k]} `
   )
 
@@ -164,6 +186,14 @@ const SYSTEM_KEYS = [
   "child_id",
   "expires_after_days",
 ]
+
+/** A policy as the child is told about it. Fields an older version did not save count as their default. */
+function parts(policy: unknown): Record<string, unknown> {
+  const p = (policy ?? {}) as Partial<PolicyInput>
+  const { eye_break = true, ...time } = { windows: {}, ...p.quota }
+  const domains = { limit_categories: [], ...p.domains }
+  return { ...p, quota: time, eye_break, domains }
+}
 
 /** Plain-language sentence about an audit item, for the child. */
 export function kidSentence(a: {
@@ -178,10 +208,11 @@ export function kidSentence(a: {
       ? "Em"
       : "Ứng dụng OGK"
   if (a.action === "policy.update") {
-    const o = (a.old ?? {}) as Record<string, unknown>
-    const n = (a.new ?? {}) as Record<string, unknown>
+    const o = parts(a.old)
+    const n = parts(a.new)
     const names: Record<string, string> = {
       quota: "thời gian dùng máy",
+      eye_break: "lời nhắc nghỉ mắt",
       schedule: "giờ được dùng máy",
       apps: "luật về ứng dụng",
       domains: "các trang web bị chặn",
@@ -204,9 +235,16 @@ export function kidSentence(a: {
     "child.consent": "đã đọc và đồng ý dùng OGK",
     "device.revoke": "đã gỡ một máy khỏi OGK",
     "request.resolve": "đã trả lời yêu cầu của em",
+    "task.create": "đã giao cho em nhiệm vụ",
+    "task.done": "đã báo làm xong nhiệm vụ",
+    "task.return": "đã nhờ em làm lại nhiệm vụ",
+    "task.approve": "đã cho em thêm giờ vì làm xong nhiệm vụ",
+    "task.delete": "đã xóa nhiệm vụ",
     "child.data_wipe": "đã xóa dữ liệu dùng máy của em",
   }
+  const item = a.new ?? a.old
+  const title = isObj(item) && item.title ? ` “${item.title}”` : "" // only tasks have one
   return m[a.action]
-    ? `${who} ${m[a.action]}`
+    ? `${who} ${m[a.action]}${title}`
     : `${who}: ${actionLabel(a.action).toLowerCase()}`
 }

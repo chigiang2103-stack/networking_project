@@ -36,7 +36,7 @@ Trên máy Windows của con:
    + cài thư viện vào Python chung + `pywin32_postinstall` → ghi `config.json`, tin cậy CA lab → cài service (tự khởi động, tự phục hồi sau 5 s,
    chạy cả Safe Mode có mạng) → ghép đôi → khởi động và **kiểm tra service thật sự Running**
    (nếu không: script tắt service, trả DNS/tường lửa về như cũ và in hướng dẫn xem Event Viewer).
-6. Kiểm tra: `nslookup example.com` phải thấy server `127.0.0.1`; đăng nhập tài khoản con thấy biểu tượng OGK
+6. Kiểm tra: `nslookup example.com` phải thấy server `127.0.0.1` hoặc `::1`; đăng nhập tài khoản con thấy biểu tượng OGK
    và lời chào. Windows 11 giấu biểu tượng mới vào mũi tên `^`; tray OGK tự bật hiển thị cho chính nó
    (`IsPromoted`). Nếu vẫn bị giấu, vào **Settings > Personalization > Taskbar > Other system tray icons**,
    bật **OGK**.
@@ -70,6 +70,8 @@ phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục 
   Script dừng và xóa service, xóa luật tường lửa `OGK-*`, trả DNS các card đang trỏ vào 127.0.0.1 về DHCP,
   xóa policy trình duyệt và khóa SafeBoot, gỡ CA lab, xóa `C:\Program Files\OGK` và `C:\ProgramData\OGK`.
   Chạy lại nhiều lần không lỗi. Nhật ký: `C:\Windows\Temp\ogk-uninstall.log`.
+- Gỡ xong, chạy `Get-Service OGKAgent` trong PowerShell: báo không tìm thấy service là đã sạch. Nếu service vẫn còn thì chạy
+  `uninstall.ps1` như cách thứ hai.
 - Sau đó xóa thiết bị trên dashboard nếu chưa gỡ bằng mật khẩu.
 
 ## OGK thay đổi gì trên máy (để phụ huynh biết)
@@ -77,7 +79,7 @@ phiên của con; tự mở tray bằng `pyw -3 -m tray.main` (trong thư mục 
 | Thứ | Ở đâu |
 |---|---|
 | Service `OGKAgent` | `services.msc`; Recovery: khởi động lại sau 5 s; `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\OGKAgent` |
-| DNS các card mạng đang kết nối | IPv4 = `127.0.0.1` (DNS proxy của OGK), IPv6 = không có máy chủ; khôi phục khi dừng/gỡ |
+| DNS các card mạng đang kết nối | IPv4 = `127.0.0.1`, IPv6 = `::1` (đều là DNS proxy của OGK); khôi phục khi dừng/gỡ |
 | Luật tường lửa outbound `OGK-*` | chặn cổng 53 tới mọi máy chủ trừ DNS gốc của máy; chặn 853 (DoT/DoQ); chặn 443 tới IP DoH công cộng (Google, Cloudflare, Quad9) |
 | Policy trình duyệt | `HKLM\SOFTWARE\Policies\{Google\Chrome, Microsoft\Edge}` `DnsOverHttpsMode=off`; `...\Mozilla\Firefox\DNSOverHTTPS` `Enabled=0, Locked=1` |
 | Dữ liệu | `C:\ProgramData\OGK` (SYSTEM + Administrators; Users chỉ xem thư mục và đọc `tray.token`) |

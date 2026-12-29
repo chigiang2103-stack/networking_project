@@ -61,6 +61,7 @@ class Quota(_Strict):
     weekend_min: Minutes
     groups: dict[str, Minutes | None] = {}
     windows: dict[LimitCategory, GroupWindow] = {}
+    eye_break: bool = True  # 20-20-20 eye rest; policies stored before this field lack it, which means on
 
 
 class AppRule(_Strict):
@@ -214,6 +215,17 @@ class RequestResolveIn(_Strict):
     status: Literal["approved", "denied"]
     reply: Annotated[str, StringConstraints(max_length=500)] | None = None
     minutes: Annotated[int, Field(ge=5, le=120)] | None = None
+
+
+# ---- reward tasks ----
+class TaskIn(_Strict):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    kind: Literal["chore", "study", "other"]
+    minutes: Annotated[int, Field(ge=5, le=60)]
+
+
+class TaskPatch(_Strict):
+    status: Literal["approved", "open"]
 
 
 class KidSessionIn(_Strict):

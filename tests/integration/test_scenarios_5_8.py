@@ -156,3 +156,21 @@ def test_two_computers_share_one_daily_limit(server, parent, make_agent):
     policy_min = b.pm.effective()["quota"]
     total = policy_min["weekend_min" if datetime.fromisoformat(b.st.day).weekday() >= 5 else "weekday_min"] * 60
     assert wait_for(lambda: total - 3600 - 30 < b.enf.status_info["remaining_sec"] <= total - 3600, 5)
+
+
+def test_reward_task_ends_as_extra_minutes_on_the_childs_computer(server, parent, make_agent):
+    parent.put_policy()
+    ag = make_agent(sync_interval=60)  # heartbeat cannot help: only the WS push can be this fast
+    assert wait_for(lambda: ag.wsc.connected and ag.enf.status_info["remaining_sec"] is not None, 5)
+    http = parent.http
+    tid = http.post(f"/api/children/{parent.child_id}/tasks",
+                    json={"title": "Gấp quần áo của em", "kind": "chore", "minutes": 20}).json()["id"]
+    link = http.post(f"/api/children/{parent.child_id}/kid-link").json()["url"]
+    http.post("/api/kid/session", json={"token": link.split("t=")[1]})  # the child's cookie, same jar for brevity
+    assert http.post(f"/api/kid/tasks/{tid}/done").json()["status"] == "done"
+    before = ag.enf.status_info["remaining_sec"]
+    r = http.patch(f"/api/tasks/{tid}", json={"status": "approved"})
+    assert r.status_code == 200 and r.json()["delivered"] is True, r.text
+    assert wait_for(lambda: before + 20 * 60 - 30 < ag.enf.status_info["remaining_sec"] <= before + 20 * 60, 5)
+    assert http.patch(f"/api/tasks/{tid}", json={"status": "approved"}).status_code == 409
+    assert len(ag.handled) == 1

@@ -34,6 +34,7 @@ export default function PrivacyPage() {
             "Em dùng máy bao lâu",
             "Lúc nào em dùng",
             "Lý do em viết khi xin thêm giờ",
+            "Nhiệm vụ bố mẹ giao cho em và lúc em báo đã làm xong",
           ]}
         />
       </section>
@@ -46,6 +47,7 @@ export default function PrivacyPage() {
             "Tin nhắn của em",
             "Hình chụp màn hình",
             "Địa chỉ đầy đủ của trang web",
+            "Những lần OGK nhắc em nghỉ mắt",
           ]}
         />
       </section>

@@ -2,25 +2,21 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { DayStrip, StripKey } from "@/components/day-strip"
+import { Eye, EyeOff } from "lucide-react"
+import { LoginScene } from "@/components/login-scene"
 import { Logo } from "@/components/shell/brand"
+import { ThemeSwitch } from "@/components/shell/theme-switch"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ApiError, errText, send, setCsrf } from "@/lib/api"
 
-// 06:30–07:00 and 16:00–20:00 allowed; 55 minutes used in the afternoon
-const EXAMPLE_ROW =
-  "0".repeat(13) + "1" + "0".repeat(18) + "1".repeat(8) + "0".repeat(8)
-const EXAMPLE_USE = Array.from(
-  { length: 48 },
-  (_, i) => ({ 32: 900, 33: 1800, 35: 600 })[i] ?? 0
-)
-
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [shown, setShown] = useState(false)
+  const [caps, setCaps] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -48,8 +44,11 @@ export default function LoginPage() {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="flex flex-col px-6 py-6 sm:px-10">
-        <Logo />
-        <div className="my-auto w-full max-w-sm self-center py-12">
+        <div className="flex items-center justify-between">
+          <Logo />
+          <ThemeSwitch />
+        </div>
+        <div className="w-full max-w-sm self-center pt-10 pb-4 lg:my-auto lg:py-12">
           <h1 className="text-2xl font-semibold">
             Đặt giờ dùng máy cho con, con cùng xem được
           </h1>
@@ -75,14 +74,41 @@ export default function LoginPage() {
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">Mật khẩu</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={shown ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  className="pr-11"
+                  aria-describedby="caps"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
+                  onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+                  onBlur={() => setCaps(false)}
+                />
+                <button
+                  type="button"
+                  aria-label={shown ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  title={shown ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  onClick={() => setShown(!shown)}
+                  className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {shown ? (
+                    <EyeOff className="size-4" strokeWidth={1.75} aria-hidden />
+                  ) : (
+                    <Eye className="size-4" strokeWidth={1.75} aria-hidden />
+                  )}
+                </button>
+              </div>
+              <p
+                id="caps"
+                role="status"
+                className="text-sm text-sun empty:hidden"
+              >
+                {caps && "Caps Lock đang bật"}
+              </p>
             </div>
             {error && (
               <p role="alert" className="text-sm font-medium text-destructive">
@@ -93,25 +119,17 @@ export default function LoginPage() {
               {busy ? "Đang đăng nhập…" : "Đăng nhập"}
             </Button>
           </form>
+          <div className="mt-6 flex flex-col gap-1 text-sm text-pretty text-muted-foreground">
+            <p>Quên mật khẩu? Nhờ người quản trị OGK cấp lại.</p>
+            <p>
+              Con muốn xem? Bấm biểu tượng OGK trên máy của mình, không cần mật
+              khẩu.
+            </p>
+          </div>
         </div>
       </div>
-      {/* the product itself instead of a picture: one example day on the strip every page uses */}
-      <div className="hidden flex-col justify-center border-l bg-sidebar px-12 lg:flex xl:px-20">
-        <p className="text-sm text-muted-foreground">
-          Ví dụ một ngày của bé 9 tuổi
-        </p>
-        <p className="mt-2 text-4xl font-semibold tracking-[-0.02em]">
-          Còn 35 phút
-        </p>
-        <p className="mt-2 text-base text-muted-foreground">
-          Đang trong giờ dùng máy, đến 20:00. Đã dùng 55 phút.
-        </p>
-        <div className="mt-8">
-          <DayStrip row={EXAMPLE_ROW} use={EXAMPLE_USE} minute={17 * 60 + 42} />
-        </div>
-        <div className="mt-6">
-          <StripKey who="bé" />
-        </div>
+      <div className="border-t bg-sidebar px-6 py-6 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:border-t-0 lg:border-l lg:px-12 xl:px-20">
+        <LoginScene className="mx-auto w-full max-w-sm lg:max-w-3xl" />
       </div>
     </main>
   )

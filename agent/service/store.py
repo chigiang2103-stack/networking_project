@@ -140,6 +140,14 @@ class Store:
     def delete_request(self, rid: int) -> None:
         self._run("DELETE FROM pending_requests WHERE id=?", (rid,))
 
+    def forget_pairing(self) -> None:
+        """Rules, child and command ids belong to one pairing; the next server numbers them from 1 again."""
+        with self._lock:
+            self._db.execute("DELETE FROM policy_cache")
+            self._db.execute("DELETE FROM processed_cmds")
+            self._db.execute("DELETE FROM secrets WHERE k='child_id'")
+            self._db.commit()
+
     def wipe_local(self) -> None:
         with self._lock:
             self._db.execute("DELETE FROM usage")

@@ -12,7 +12,7 @@ from ..config import Settings
 from ..db import get_db
 from ..schemas import KidRequestIn, KidSessionIn
 from ..security import tokens
-from ..services import audit, children, enrollment, policy, reports
+from ..services import audit, children, enrollment, policy, reports, tasks
 from ..services import requests as kid_requests
 
 router = APIRouter(prefix="/api/kid")
@@ -131,3 +131,13 @@ def new_request(body: KidRequestIn, request: Request, child_id: int = Depends(cu
     except kid_requests.TooMany as e:
         raise HTTPException(429, "Em đã gửi nhiều yêu cầu rồi, hãy chờ Bố/Mẹ trả lời nhé") from e
     return kid_requests.to_out(r, request.app.state.settings.data_key)
+
+
+@router.get("/tasks")
+def my_tasks(child_id: int = Depends(current_kid), db: DbSession = Depends(get_db)):
+    return [tasks.to_out(t) for t in tasks.list_for_child(db, child_id)]
+
+
+@router.post("/tasks/{task_id}/done")
+def task_done(task_id: int, child_id: int = Depends(current_kid_write), db: DbSession = Depends(get_db)):
+    return tasks.to_out(tasks.mark_done(db, child_id, task_id, utcnow()))

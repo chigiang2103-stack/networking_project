@@ -11,6 +11,7 @@ import {
   ChevronsUpDown,
   House,
   Inbox,
+  ListChecks,
   LogOut,
   Monitor,
   ScrollText,
@@ -18,7 +19,7 @@ import {
   UserRound,
 } from "lucide-react"
 import { toast } from "sonner"
-import { ChildContext } from "@/components/child-context"
+import { ChildContext, TasksContext } from "@/components/child-context"
 import { Overview } from "@/components/shell/overview"
 import { useParent } from "@/components/shell/parent-context"
 import { Logo, SeenByChild } from "@/components/shell/brand"
@@ -29,7 +30,14 @@ import { useLoad } from "@/hooks/use-load"
 import { api, errText, send } from "@/lib/api"
 import { isOnline, pausedDevices } from "@/lib/devices"
 import { matchPreset, PRESETS } from "@/lib/presets"
-import type { Child, Device, KidRequest, Policy, Report } from "@/lib/types"
+import type {
+  Child,
+  Device,
+  KidRequest,
+  Policy,
+  Report,
+  Task,
+} from "@/lib/types"
 import { formatVn } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -61,6 +69,13 @@ const NAV = [
     "Yêu cầu của bé",
     "Bé xin thêm giờ hoặc báo trang bị chặn nhầm",
     Inbox,
+    true,
+  ],
+  [
+    "/tasks",
+    "Nhiệm vụ",
+    "Bé làm xong việc bạn giao thì được thưởng thêm giờ dùng máy",
+    ListChecks,
     true,
   ],
   [
@@ -113,19 +128,24 @@ export default function ChildLayout({
     () => api<KidRequest[]>(`/api/children/${id}/requests?status=pending`),
     [id, pathname]
   )
+  const tasks = useLoad(
+    () => api<Task[]>(`/api/children/${id}/tasks`),
+    [id, pathname]
+  )
   const [now, setNow] = useState(() => Date.now())
   const r1 = child.reload,
     r2 = policy.reload,
     r3 = today.reload,
     r4 = week.reload,
     r5 = devices.reload,
-    r6 = pending.reload
+    r6 = pending.reload,
+    r7 = tasks.reload
   const reloadAll = useCallback(() => {
     setNow(Date.now())
-    for (const r of [r1, r2, r3, r4, r5, r6]) r()
-  }, [r1, r2, r3, r4, r5, r6])
+    for (const r of [r1, r2, r3, r4, r5, r6, r7]) r()
+  }, [r1, r2, r3, r4, r5, r6, r7])
 
-  // pages change data (policy, requests, devices): the route is part of every load key, so moving
+  // pages change data (policy, requests, tasks, devices): the route is part of every load key, so moving
   // between pages refreshes the shell; plus a refresh every 30 s
   useEffect(() => {
     const t = setInterval(reloadAll, 30_000)
@@ -162,6 +182,11 @@ export default function ChildLayout({
   const online = live.some((d) => isOnline(d, now))
   const paused = pausedDevices(live, now)
   const nPending = pending.data?.length ?? 0
+  const nDone = tasks.data?.filter((t) => t.status === "done").length ?? 0
+  const badges: Record<string, number> = {
+    "/requests": nPending,
+    "/tasks": nDone,
+  }
   const c = child.data
   const preset =
     policy.data && PRESETS.find((p) => p.key === matchPreset(policy.data!.body))
@@ -251,9 +276,9 @@ export default function ChildLayout({
                     aria-hidden
                   />
                   {label}
-                  {suffix === "/requests" && nPending > 0 && (
+                  {badges[suffix] > 0 && (
                     <span className="ml-auto rounded-sm bg-sun-soft px-1.5 text-xs font-medium text-foreground tabular-nums">
-                      {nPending}
+                      {badges[suffix]}
                     </span>
                   )}
                 </Link>
@@ -376,7 +401,9 @@ export default function ChildLayout({
                     </p>
                     {active[4] && <SeenByChild className="mt-2" />}
                   </header>
-                  {children}
+                  <TasksContext.Provider value={tasks}>
+                    {children}
+                  </TasksContext.Provider>
                 </div>
               ) : policy.data && today.data && week.data ? (
                 <Overview
@@ -387,6 +414,7 @@ export default function ChildLayout({
                   week={week.data}
                   devices={devices.data ?? []}
                   pending={pending.data ?? []}
+                  tasksDone={nDone}
                   reload={reloadAll}
                 />
               ) : null}

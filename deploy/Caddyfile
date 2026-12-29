@@ -1,3 +1,8 @@
+{
+	# our certificate comes from scripts/make_ca.py; without this Caddy stops and asks for the Mac password to install a CA nobody uses
+	skip_install_trust
+}
+
 # OGK_LAN_IP default is a harmless loopback so an unset variable still yields a valid address.
 {$OGK_HOST:ogk.lab}, {$OGK_LAN_IP:127.0.0.1} {
 	tls {$OGK_CERTS}/server.pem {$OGK_CERTS}/server.key {

@@ -203,7 +203,7 @@ Info 'OGKAgent đang chạy.'
 Write-Host ''
 Write-Host 'KIỂM TRA NHANH:' -ForegroundColor Green
 if ($Enrolled) {
-    Write-Host '  1. nslookup example.com   -> dòng "Address:" của Server phải là 127.0.0.1 (đợi ~10 giây sau khi khởi động).'
+    Write-Host '  1. nslookup example.com   -> dòng "Address:" của Server phải là 127.0.0.1 hoặc ::1 (đợi ~10 giây sau khi khởi động).'
 } else {
     Write-Host '  1. Máy CHƯA ghép đôi nên OGK chưa lọc web, chưa đổi DNS. Ghép đôi (lệnh ở bước 5) rồi Restart-Service OGKAgent.' -ForegroundColor Yellow
 }

@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ogk_core import app_rules, schedule
 from ogk_core.clock import vn_day, vn_local
 from ogk_core.domain_rules import CATEGORY_LABELS
+from ogk_core.eyebreak import EYE_EVERY_SEC, EyeBreak
 from ogk_core.policy import author_label
 from ogk_core.screentime import GRACE_SEC, IDLE_LIMIT_SEC, ScreenTime
 
@@ -76,6 +77,7 @@ class Enforcer:
         self._sched_since: float | None = None
         self._grace_noticed = False
         self._no_limit_noticed = False
+        self.eyes = EyeBreak()
         self.blocked_groups: frozenset[str] = frozenset()  # read by the DNS proxy ("Hạn chế" categories)
         self.web_groups = lambda: set()  # set by the runtime to DnsProxy.web_groups
         self.status_info = {"remaining_sec": None, "state": "ok", "grace_left_sec": None}
@@ -207,10 +209,12 @@ class Enforcer:
     # ---- main tick ----
     def tick(self) -> None:
         now_m = self._mono()
-        delta = 0.0 if self._last_tick is None else min(max(now_m - self._last_tick, 0.0), 10.0)
+        gap = 0.0 if self._last_tick is None else max(now_m - self._last_tick, 0.0)
+        delta = min(gap, 10.0)
         self._last_tick = now_m
         if self.paused():
             self.flush_app_use()
+            self.eyes.tick(gap, in_use=False)
             self.status_info = {"remaining_sec": None, "state": "paused", "grace_left_sec": None}
             return
         policy = self.policy.effective()
@@ -220,7 +224,8 @@ class Enforcer:
         groups = self._scan([s.session_id for s in kids], policy) | self.web_groups()
         unlocked = any(not s.locked for s in kids)
         idle_sec = self.idle.get()
-        self._count_app_use(delta, unlocked and idle_sec < IDLE_LIMIT_SEC)
+        in_use = unlocked and idle_sec < IDLE_LIMIT_SEC
+        self._count_app_use(delta, in_use)
         res = self.st.tick(delta, day=vn_day(now), unlocked=unlocked, idle_sec=idle_sec,
                            groups_running=groups, quota=policy["quota"],
                            is_weekend=schedule.is_weekend(local))
@@ -237,6 +242,10 @@ class Enforcer:
             self.notices.push("info", "Hôm nay không giới hạn giờ",
                               "Bố/Mẹ đã bỏ giới hạn thời gian cho riêng hôm nay. Khung giờ được dùng máy vẫn như cũ.")
         self._no_limit_noticed = res.remaining_sec is None
+        for minutes in self.cmds.granted:
+            self.notices.push("info", "Em được thêm giờ",
+                              f"Bố/Mẹ vừa cho em thêm {minutes} phút dùng máy hôm nay.")
+        self.cmds.granted.clear()
 
         # ---- lock decision ----
         reason = None
@@ -252,7 +261,7 @@ class Enforcer:
         elif reason is None:
             if self._sched_since is None:
                 self._sched_since = now_m
-                self.notices.push("grace", "Sắp hết giờ dùng máy",
+                self.notices.push("schedule", "Sắp hết giờ dùng máy",
                                   "Bây giờ ngoài khung giờ được dùng máy. Máy sẽ khóa sau ít giây. "
                                   f"Luật do {author_label(policy)} đặt.")
             if now_m - self._sched_since >= SCHEDULE_GRACE_SEC:
@@ -282,6 +291,13 @@ class Enforcer:
             for s in kids:
                 if not s.locked:
                     self.a.disconnect_session(s.session_id)
+
+        # ---- eye rest: only shown on the screen, never recorded ----
+        if self.eyes.tick(gap, in_use and sched_ok and not reason and res.state == "ok"
+                          and policy["quota"].get("eye_break", True)):
+            self.notices.push("eye_break", "Cho mắt nghỉ một chút",
+                              f"Em đã dùng máy liền {EYE_EVERY_SEC // 60} phút. Em nhìn ra xa khoảng 6 mét "
+                              "trong 20 giây cho mắt đỡ mỏi nhé.")
 
         # ---- status for the tray ----
         if reason:

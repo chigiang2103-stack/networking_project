@@ -82,3 +82,15 @@ def test_tunnel_card_without_ipv4_is_left_alone(monkeypatch):
             "Ethernet 3": addr("169.254.10.2", "2405:4800::7")}), raising=False)  # mạng chỉ có IPv6: vẫn phải giữ
     monkeypatch.setattr(netcfg, "run", lambda argv, check=True: "")
     assert set(netcfg.get_dns()) == {"Wi-Fi", "Ethernet 3"}
+
+
+def test_ipv6_dns_from_the_network_is_seen_and_our_own_is_not(monkeypatch):
+    """Máy thật 29/12: Wi-Fi có IPv4 = 127.0.0.1 nhưng còn DNS IPv6 do mạng cấp."""
+    monkeypatch.setattr(netcfg, "_connected_ifaces", lambda: {"Wi-Fi"})
+    v6 = {}
+    monkeypatch.setattr(netcfg, "run", lambda argv, check=True:
+                        'Configuration for interface "Wi-Fi"\n    DNS: ' + ("127.0.0.1" if "ipv4" in argv else v6["ip"]))
+    v6["ip"] = "2001:db8:160:9435::d9"
+    assert netcfg.get_dns() == {"Wi-Fi": ["127.0.0.1", "2001:db8:160:9435::d9"]}
+    v6["ip"] = "::1"  # OGK đã đặt: watchdog không được coi là bị đổi
+    assert netcfg.get_dns() == {"Wi-Fi": ["127.0.0.1"]}

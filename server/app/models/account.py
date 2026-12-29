@@ -23,7 +23,6 @@ class Session(Base):
     id_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     parent_id: Mapped[int] = mapped_column(ForeignKey("parent.id", ondelete="CASCADE"))
     csrf_token: Mapped[str]
-    ip: Mapped[str | None]
     expires_at: Mapped[datetime] = mapped_column(DateTime)
 
 

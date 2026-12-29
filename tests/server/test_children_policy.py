@@ -111,3 +111,25 @@ def test_group_window_validated(parent_client):
     assert bad.status_code == 422
     ok = _put(parent_client, cid, 1, quota={**q, "windows": {"game": {"days": "0000011", "start": "19:00", "end": "20:00"}}})
     assert ok.status_code == 200, ok.text
+
+
+def test_eye_break_is_on_by_default_and_off_stays_off(client, parent_client, device, settings):
+    cid, pub = device["child_id"], policy_sign.public_key_b64(settings.policy_sk)
+    assert _put(parent_client, cid, 1).json()["body"]["quota"]["eye_break"] is True  # a page that does not send it
+    q = json.load(open("data/default_policy.json"))["quota"]
+    assert _put(parent_client, cid, 2, quota={**q, "eye_break": False}).status_code == 200
+    # approving a wrong block writes a new version from the stored one
+    rid = client.post("/api/device/requests", json={"type": "wrong_block", "subject": "hoc.example"},
+                      headers=device["headers"]).json()["id"]
+    parent_client.patch(f"/api/requests/{rid}", json={"status": "approved"})
+    for r in (parent_client.get(f"/api/children/{cid}/policy"),
+              client.get("/api/device/policy", headers=device["headers"])):
+        p = r.json()
+        assert p["version"] == 4 and p["body"]["quota"]["eye_break"] is False
+        assert policy_sign.verify(pub, p["body"], p["signature"])
+
+
+def test_stored_policy_without_eye_break_is_served_as_it_was_signed(client, device, settings, db):
+    p = client.get("/api/device/policy", headers=device["headers"]).json()
+    assert "eye_break" not in p["body"]["quota"] and p["body"] == json.loads(db.query(m.Policy).one().body_json)
+    assert policy_sign.verify(policy_sign.public_key_b64(settings.policy_sk), p["body"], p["signature"])

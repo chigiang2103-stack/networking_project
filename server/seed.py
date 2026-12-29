@@ -16,7 +16,7 @@ from app.clock import utcnow, vn_day
 from app.config import load_settings
 from app.db import make_sessionmaker
 from app.security import passwords
-from app.services import accounts, audit, children, enrollment, requests
+from app.services import accounts, audit, children, enrollment, requests, tasks
 
 DEMO_EMAIL, DEMO_PASSWORD = "demo@ogk.lab", "Demo-OGK-2026"
 ADMIN_EMAIL, ADMIN_PASSWORD = "admin@ogk.lab", "Admin-OGK-2026"
@@ -106,6 +106,10 @@ def demo_data(db) -> bool:
     ev("blocked_app", "game.exe", 3)
     requests.create(db, dev, "more_time", "Em xin thêm giờ làm bài", 15, now)
     requests.create(db, dev, "wrong_block", "thu-vien.example", None, now)
+    given = now - timedelta(hours=2)
+    tasks.create(db, child.parent_id, child.id, "Gấp quần áo của em", "chore", 15, given)
+    reading = tasks.create(db, child.parent_id, child.id, "Đọc 10 trang sách", "study", 20, given)
+    tasks.mark_done(db, child.id, reading.id, now)
     db.commit()
     return True
 

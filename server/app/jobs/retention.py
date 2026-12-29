@@ -16,11 +16,12 @@ def purge(db: Session, now, days: int = 90) -> dict[str, int]:
     out = {name: db.execute(delete(model).where(col < cutoff)).rowcount
            for name, model, col in (("event", m.Event, m.Event.ts),
                                     ("kid_request", m.KidRequest, m.KidRequest.created_at),
+                                    ("task", m.Task, m.Task.created_at),
                                     ("command", m.Command, m.Command.created_at),
                                     ("audit_log", m.AuditLog, m.AuditLog.ts))}
     out["daily_usage"] = db.execute(
         delete(m.DailyUsage).where(m.DailyUsage.day < cutoff.date())).rowcount
-    out["session"] = db.execute(delete(m.Session).where(m.Session.expires_at < now)).rowcount  # holds an IP
+    out["session"] = db.execute(delete(m.Session).where(m.Session.expires_at < now)).rowcount
     db.commit()
     return out
 

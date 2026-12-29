@@ -43,6 +43,7 @@ def test_demo_data_added_once(db, settings, tmp_path):
     assert seed.demo_data(db) and not seed.demo_data(db)
     assert db.scalar(select(func.count()).select_from(m.DailyUsage)) == 7
     assert db.scalar(select(func.count()).select_from(m.KidRequest)) == 2
+    assert sorted(db.scalars(select(m.Task.status))) == ["done", "open"]
 
 
 def test_demo_apps_never_exceed_the_total_computer_time(db, settings, tmp_path):

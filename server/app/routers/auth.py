@@ -20,11 +20,10 @@ router = APIRouter(prefix="/api/auth")
 
 
 @router.post("/login", dependencies=[Depends(limit_auth)])
-def login(body: LoginIn, request: Request, response: Response, db: DbSession = Depends(get_db)):
+def login(body: LoginIn, response: Response, db: DbSession = Depends(get_db)):
     now = utcnow()
     parent = accounts.authenticate(db, body.email, body.password, now)
-    ip = request.client.host if request.client else ""
-    raw, csrf = create_session(db, parent.id, ip, now)
+    raw, csrf = create_session(db, parent.id, now)
     response.set_cookie(SESSION_COOKIE, raw, httponly=True, secure=True, samesite="lax",
                         max_age=43200)
     return {"csrf_token": csrf}

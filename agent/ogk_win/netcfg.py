@@ -13,6 +13,7 @@ if sys.platform == "win32":
 log = logging.getLogger(__name__)
 
 FAMILIES = ("ipv4", "ipv6")
+OWN_V6 = "::1"  # đi kèm 127.0.0.1 khi OGK chiếm DNS
 _NET_CLASS = r"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}"
 _TCPIP_IFACES = {"ipv4": r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces",
                  "ipv6": r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces"}
@@ -50,8 +51,8 @@ def build_set_dns_argv(iface: str, servers: list[str], family: str,
     (`servers` không có loopback) trả về DHCP thay vì đóng cứng IP cũ.
 
     Họ không có máy chủ nào trong `servers`:
-    - `servers` chỉ gồm loopback (OGK chiếm DNS) → tĩnh, không máy chủ: không để DNS
-      IPv6 từ DHCP/RA đi vòng qua proxy (proxy chỉ nghe 127.0.0.1);
+    - `servers` chỉ gồm loopback (OGK chiếm DNS) → ::1, proxy cũng nghe ở đó. Đặt rỗng không đủ:
+      Windows vẫn dùng DNS IPv6 mà mạng tự cấp (DHCPv6/RA), đi vòng qua proxy;
     - còn lại (khôi phục, hoặc [] ) → DHCP."""
     version = 4 if family == "ipv4" else 6
     ips = [ip for s in servers if (ip := _ip(s))]
@@ -62,8 +63,9 @@ def build_set_dns_argv(iface: str, servers: list[str], family: str,
         return [base + ["set", "dnsservers", name, "source=dhcp"]]
     if not mine:
         if ips and all(ip.is_loopback for ip in ips):
-            return [base + ["set", "dnsservers", name, "source=static", "address=none", "validate=no"]]
-        return [base + ["set", "dnsservers", name, "source=dhcp"]]
+            mine = [OWN_V6]
+        else:
+            return [base + ["set", "dnsservers", name, "source=dhcp"]]
     cmds = [base + ["set", "dnsservers", name, "source=static", f"address={mine[0]}",
                     "register=primary", "validate=no"]]
     for i, s in enumerate(mine[1:], start=2):
@@ -95,8 +97,8 @@ def get_dns() -> dict[str, list[str]]:
     for family in FAMILIES:
         for name, servers in parse_show_dns(run(["netsh", "interface", family, "show", "dnsservers"])).items():
             if name in up:
-                # fec0:0:0:ffff::1..3 là địa chỉ giữ chỗ Windows hiện khi chưa có DNS IPv6.
-                result[name] += [s for s in servers if not _is_placeholder(s)]
+                # fec0:0:0:ffff::1..3 là địa chỉ giữ chỗ Windows hiện khi chưa có DNS IPv6; ::1 là của OGK.
+                result[name] += [s for s in servers if s != OWN_V6 and not _is_placeholder(s)]
     return result
 
 

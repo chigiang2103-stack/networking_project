@@ -42,6 +42,7 @@ type Props = {
   week: Report
   devices: Device[]
   pending: KidRequest[]
+  tasksDone: number
   reload: () => void
 }
 
@@ -114,6 +115,22 @@ export function Overview(p: Props) {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <aside className="flex min-w-0 flex-col gap-6 md:grid md:grid-cols-2 md:items-start xl:order-last xl:flex xl:items-stretch">
           <Requests {...p} />
+          {p.tasksDone > 0 && (
+            <section className={cn(CARD, "p-5")} aria-labelledby="ov-task">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 id="ov-task" className="text-base font-semibold">
+                  Nhiệm vụ
+                </h2>
+                <Link href={`${base}/tasks`} className={LINK}>
+                  Xem và xác nhận
+                </Link>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Bé báo đã làm xong {p.tasksDone} nhiệm vụ, đang chờ bạn xác
+                nhận.
+              </p>
+            </section>
+          )}
           <Commands {...p} />
         </aside>
 

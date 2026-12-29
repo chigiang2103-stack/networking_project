@@ -20,6 +20,7 @@ async def enroll(adapter: WinAdapter, config: AgentConfig, code: str, device_nam
     api = ApiClient(config, store)
     try:
         d = await api.enroll(code, fingerprint(adapter.machine_guid()), device_name)
+        store.forget_pairing()  # only now: a refused code must leave the current rules in place
         store.set_secret("device_id", str(d["device_id"]))
         store.set_secret("refresh_token", d["refresh_token"])
         store.set_secret("policy_pubkey", d["policy_pubkey"])

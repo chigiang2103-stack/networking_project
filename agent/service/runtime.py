@@ -125,24 +125,39 @@ class AgentRuntime:
                                 state_fn=enf.heartbeat_state, interval=self.sync_interval)
                 ws = WsClient(cfg, api, cmds, sync.on_policy_pushed)
                 state.update(enforcer=enf, pm=pm, sync=sync)
-                netguard = Netguard(a, store, outbox.add)
-                try:
-                    # proxy first: DNS is only redirected once something is listening
-                    dns = DnsProxy(pm, load_categories(os.path.join(cfg.assets_dir, "categories.csv")),
-                                   events, notices, netguard.upstreams, port=cfg.dns_port, clock=clock,
-                                   paused=lambda: tray.paused, blocked_groups=lambda: enf.blocked_groups)
-                    enf.web_groups = dns.web_groups
-                    await dns.start()
-                    netguard.apply()
-                    tasks.append(asyncio.create_task(netguard.watchdog(self.wd_interval)))
-                except Exception as e:
-                    log.error("DNS control not started: %s", e)
-                    notices.push("info", "Chưa bật được lọc tên miền", "Máy chưa bật được bộ lọc trang web.")
-                    await self._safe(asyncio.to_thread(netguard.restore))  # apply() may have switched DNS already
-                    if dns:
-                        await self._safe(dns.stop())  # only after DNS points back at the real servers
-                    dns = netguard = None
-                tasks += [asyncio.create_task(enf.run(self.enf_interval)),
+
+                async def start_filter() -> bool:
+                    nonlocal netguard, dns
+                    netguard = Netguard(a, store, outbox.add)
+                    try:
+                        # proxy first: DNS is only redirected once something is listening
+                        dns = DnsProxy(pm, load_categories(os.path.join(cfg.assets_dir, "categories.csv")),
+                                       events, notices, netguard.upstreams, port=cfg.dns_port, clock=clock,
+                                       paused=lambda: tray.paused, blocked_groups=lambda: enf.blocked_groups)
+                        enf.web_groups = dns.web_groups
+                        await dns.start()
+                        netguard.apply()
+                        return True
+                    except Exception as e:
+                        log.error("DNS control not started: %s", e)
+                        await self._safe(asyncio.to_thread(netguard.restore))  # apply() may have switched DNS already
+                        if dns:
+                            await self._safe(dns.stop())  # only after DNS points back at the real servers
+                        dns = netguard = None
+                        return False
+
+                async def keep_filter(on: bool) -> None:
+                    while not on:  # after a reboot Wi-Fi is often connected later than this service starts
+                        await asyncio.sleep(self.wd_interval)
+                        on = await start_filter()
+                    await netguard.watchdog(self.wd_interval)
+
+                filtering = await start_filter()
+                if not filtering:
+                    notices.push("info", "Chưa bật được lọc tên miền",
+                                 "Máy chưa bật được bộ lọc trang web. OGK sẽ tự thử lại.")
+                tasks += [asyncio.create_task(keep_filter(filtering)),
+                          asyncio.create_task(enf.run(self.enf_interval)),
                           asyncio.create_task(sync.run()), asyncio.create_task(ws.run())]
             await self._stop.wait()
         finally:

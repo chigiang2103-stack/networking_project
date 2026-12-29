@@ -85,7 +85,7 @@ class DnsProxy:
         self._web_seen: dict[str, float] = {}  # limited category -> last lookup (monotonic)
         self._cache: dict[tuple, tuple[bytes, float]] = {}
         self._tasks: set[asyncio.Task] = set()
-        self._udp = self._tcp = None
+        self._udp = self._tcp = self._udp6 = self._tcp6 = None
         self.paused = paused
         self._blocked_at: dict[str, float] = {}
 
@@ -107,14 +107,21 @@ class DnsProxy:
                     raise
                 continue
             self.port = port
-            return
+            break
+        try:  # Windows asks the IPv6 server too; ours has to be there or the network's own one is used
+            self._udp6, _ = await loop.create_datagram_endpoint(lambda: _Server(self), ("::1", port))
+            self._tcp6 = await asyncio.start_server(self._tcp_conn, "::1", port)
+        except OSError:
+            log.warning("no DNS on ::1, only on %s", self.host, exc_info=True)
 
     async def stop(self) -> None:
-        if self._udp:
-            self._udp.close()
-        if self._tcp:
-            self._tcp.close()
-            await self._tcp.wait_closed()
+        for udp in (self._udp, self._udp6):
+            if udp:
+                udp.close()
+        for tcp in (self._tcp, self._tcp6):
+            if tcp:
+                tcp.close()
+                await tcp.wait_closed()
         for t in list(self._tasks):
             t.cancel()
 

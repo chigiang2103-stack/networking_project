@@ -72,7 +72,11 @@ class OGKService(_ServiceBase):
         servicemanager.LogInfoMsg("OGKAgent starting")
         try:
             self.adapter, self.runtime = _make_runtime()
-            asyncio.run(self.runtime.run())
+            # pythonservice.exe gọi SvcDoRun ngoài luồng chính: với Python 3.11/3.12 vòng lặp mặc định (Proactor) chết vì
+            # signal.set_wakeup_fd. Dùng Runner vì asyncio.run(loop_factory=...) chỉ có từ 3.12.
+            # shortcut: select() trên Windows theo dõi tối đa 512 socket; cần hơn thì chạy Proactor trong luồng riêng
+            with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+                runner.run(self.runtime.run())
         except Exception as e:
             servicemanager.LogErrorMsg(f"OGKAgent crashed: {e!r}")
             raise
@@ -90,7 +94,9 @@ def _launch_uninstall() -> None:
     """Phụ huynh đã xác nhận gỡ bằng mật khẩu (runtime ghi uninstall.ok rồi dừng):
     chạy uninstall.ps1 tách rời; script chờ service dừng hẳn rồi mới gỡ."""
     servicemanager.LogInfoMsg("OGKAgent: parent-confirmed uninstall, launching uninstall.ps1")
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # DETACHED_PROCESS không cho PowerShell console nào, kể cả ẩn. Đó là nguyên nhân nghi ngờ của lần gỡ ngày 29/12/2026
+    # còn sót service và thư mục; cách mở này chưa được chạy lại trên Windows.
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                       "-File", UNINSTALL_SCRIPT], cwd=os.environ.get("SystemRoot", r"C:\Windows"),
                      creationflags=flags, close_fds=True)

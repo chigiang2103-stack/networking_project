@@ -20,3 +20,18 @@ content/
 
 # video bài giảng (hàng trăm MB)
 *.mp4
+
+# công cụ AI và tệp nháp, chỉ dùng trên máy cá nhân
+.agents/
+.claude/
+.specify/
+/skills-lock.json
+/dashboard/AGENTS.md
+/dashboard/CLAUDE.md
+/Checklist_*.xlsx
+/tests/windows_tray_bypass.md
+/src_video/
+/temp.md
+/BaoCao.md
+/docs/BaoCao-v2.pdf
+/*.png

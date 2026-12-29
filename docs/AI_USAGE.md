@@ -1,59 +1,206 @@
-# OGK: khai báo sử dụng AI
+ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH
 
-Phần lớn mã nguồn, kiểm thử và bản nháp tài liệu của OGK do AI viết theo yêu cầu của nhóm. Nhóm chọn phương án, chạy thử trên máy thật và chịu trách nhiệm về toàn bộ nội dung nộp.
+**TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN**
 
-## 1. Công cụ
+**KHOA CÔNG NGHỆ THÔNG TIN**
 
-- Claude Code (Anthropic): dùng trong 13 ngày, từ 11/11/2026 đến 29/12/2026, cho đặc tả, mã nguồn, kiểm thử và tài liệu.
+**NHẬT KÝ SỬ DỤNG AI (AI AUDIT REPORT)**
 
-Các bộ hướng dẫn (skill) đã bật trong Claude Code: superpowers, Spec Kit, ponytail, frontend-design, unslop, video-shotcraft, remotion, docx, xlsx.
+*Môn học: Mạng máy tính • Lớp: 25CTT1*
 
-## 2. Nhật ký theo ngày
+**OGK (OpenGuard Kids)**
 
-Cột "Mô hình" lấy từ nhật ký phiên làm việc trên máy của nhóm.
+**ỨNG DỤNG HỖ TRỢ QUẢN LÝ VIỆC SỬ DỤNG MÁY TÍNH CỦA TRẺ EM**
 
-| Ngày | Nhóm yêu cầu hoặc quyết định | AI làm | Mô hình | Commit |
-|---|---|---|---|---|
-| 11/11 | Đưa đề bài, chọn 10 quyết định kiến trúc D1–D10 qua hỏi đáp từng câu | Phân tích đề bài, viết đặc tả và kế hoạch; viết mã máy chủ, agent, dashboard, kiểm thử và bản nháp tài liệu | Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 | `f9dbd0f` đến `873dc42` |
-| 12/11 | Yêu cầu hoàn thiện dashboard để xem được trên trình duyệt | Sửa lỗi lớp Windows tìm được khi rà soát, thêm dữ liệu mẫu, xóa tệp thừa | Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 | `7b1985f`, `43d0ce8`, `83e5013`, `4d39e40`, `6cd9818`, `8791c46`, `e290f0e` |
-| 14/11 |Fix giao diện gọn hơn | Chỉnh giao diện, thêm cuộn mượt | Fable 5.2 | `703a8fc` |
-| 20/11 | Mô tả giao diện, chọn các mục cần nâng cấp | Thêm bước trẻ đồng ý, yêu cầu của trẻ, lệnh nghỉ, lệnh bỏ giới hạn và lọc web ba mức; làm lại dashboard; nâng Next.js để vá lỗi bảo mật | Opus 5.5, Sonnet 5.5 | `c74dadc`, `808bb6d`, `6347691` |
-| 21/11 | Báo lỗi khi chạy dashboard | Sửa phím tắt đổi giao diện | Opus 5.5 | `4051a34` |
-| 30/11 | Yêu cầu rà soát cả dự án, chọn sửa cả 12 mục; hỏi cách nối máy Windows thật; đưa dự án StudyOnTV để tham khảo | Đối chiếu mã với đặc tả, sửa 12 vấn đề, viết hướng dẫn nối thiết bị và kế hoạch thử vượt rào | Opus 5.5, Sonnet 5.5, Sonnet 5 | `f7c8c83`, `89ad19c`, `39383e5`, `e19e80d` |
-| 13/12 | Thiết kế lại dashboard và dải 24 giờ, sửa câu chữ | Opus 5.5, Sonnet 5.5 | gộp vào ngày 24/12 |
-| 24/12 | Yêu cầu đối chiếu với đề bài, sửa lỗi, làm lại giao diện | Sửa 11 lỗi, làm lại giao diện, tra văn bản pháp luật trên web, lập danh sách việc | Opus 5.6 | `bc9ed5b`, `6c21f85`, `1c6dd73`, `9db1769`, `5aee4d4`, `6868e50` |
-| 25/12 | Cài và quay thử trên laptop Windows, báo các lỗi gặp phải; yêu cầu dựng video và chèn ảnh vào báo cáo | Sửa lỗi card mạng Teredo làm service không chạy và lỗi máy ghép lại còn giữ luật cũ; soạn nháp `BaoCao.docx`; cắt ghép video, lồng tiếng, làm phụ đề | Opus 5.6 | `517a55f`, `eb9e688`, `a364792` và commit sau đó |
-| 26/12 | Chọn hướng làm lại trang đăng nhập, muốn con cú chuyển động và ngủ khi trời tối | Làm lại trang đăng nhập và con cú trên trang của trẻ | Opus 5.6 | sau `a364792` |
-| 27/12 | Đưa số đo CPU, RAM, DNS trên Windows; Viết `scripts/bench/mo_phong.py` và chạy trên Mac; đối chiếu Luật 91/2025/QH15 và 116/2025/QH15 với bản Công báo | Opus 5.6 | sau `a364792` |
-| 28/12 | Hoàn thiện báo cáo bản v2, duyệt các tệp thừa cần xóa, yêu cầu viết lại tài liệu cho gọn | Dựng lại `BaoCao.docx` từ bản PDF v2, chạy lại bộ kiểm thử, điền và viết lại các tài liệu trong `docs`, xuất phụ lục mạng ra PDF | Opus 5.6 | sau `a364792` |
-| 29/12 | Yêu cầu thêm thưởng giờ theo nhiệm vụ và nhắc nghỉ mắt 20-20-20; bỏ trường `session.ip`; quay lại các cảnh và đo lại trên laptop Windows; gửi bản vá cho lỗi service không khởi động; chạy `netsh` để tìm nguyên nhân DNS bị cài lại liên tục; chạy tcpdump và bộ kiểm thử; yêu cầu dựng lại video và viết gọn báo cáo | Viết hai tính năng mới bằng ba tác nhân AI làm song song (máy chủ, agent, dashboard); viết lại bản vá lỗi service cho Python 3.11 và 3.12; sửa lỗi DNS IPv6 đi vòng qua bộ lọc, lỗi bộ lọc không bật khi Wi-Fi nối trễ, lỗi báo sai số giây khi ngoài khung giờ và cách mở script gỡ cài đặt; soạn các bước quay và lệnh đo, tính số liệu từ nhật ký máy chủ; chia cho nhiều tác nhân làm song song việc xem clip, dựng video, viết gọn báo cáo và cập nhật tài liệu | Opus 5.6 | sau `a364792` |
+*Tổng hợp quá trình làm việc với Claude Code và Google Antigravity*
 
-Hai ngày đầu, Opus phân tích đề bài, viết đặc tả và lớp Windows của agent. Fable chia việc và đọc kết quả rà soát. Sonnet viết phần lớn mã, còn Haiku kiểm tra lại sau khi sửa lỗi.
+| **Giảng viên hướng dẫn** | **Đỗ Hoàng Cường** |
+| --- | --- |
+| **Sinh viên thực hiện** | Bùi Chí Giang — MSSV: 25120053<br>Nguyễn Phú Bình — MSSV: 25120027<br>Trần Minh Kha — MSSV: 25120072 |
+| **Công cụ AI sử dụng** | Claude Code (Anthropic); Google Antigravity (Gemini Hydrogen Medium); VieNeu-TTS |
+| **Phiên làm việc** | 4 phiên Claude Code (11/11 – 29/12/2026) và 3 phiên Google Antigravity (25/12 – 29/12/2026) |
+| **Mã nguồn (GitHub)** | [github.com/chigiang2103-stack/networking_project](https://github.com/chigiang2103-stack/networking_project) |
 
-## 3. Từng phần: AI làm gì, nhóm kiểm tra thế nào
+*Thành phố Hồ Chí Minh, ngày 29 tháng 12 năm 2026*
 
-| Phần | AI làm | Nhóm kiểm tra | Phụ trách |
-|---|---|---|---|
-| Kiến trúc, đặc tả | Phân tích và đề xuất phương án | Chọn D1–D10 ngày 11/11, yêu cầu đối chiếu lại với đề bài ngày 30/11 và 24/12 rồi chọn lỗi cần sửa | Cả nhóm |
-| Máy chủ | Viết mã và kiểm thử | Chạy trên Mac và dùng thật ngày 25/12 và 29/12: ghép đôi, đổi luật, gửi lệnh tới laptop Windows | Bùi Chí Giang |
-| Lõi agent (đếm giờ, chặn ứng dụng, lọc DNS) | Viết mã và kiểm thử | Ngày 25/12 và 29/12 trên Windows: để hết hạn mức cho máy khóa, chạy ứng dụng đã đổi tên (`notepad.exe`, `steam.exe`), chạy bộ 60 tên miền, thử hai nhóm giờ và thưởng giờ | Nguyễn Phú Bình |
-| Phần Windows của agent (service, biểu tượng, script cài) | Viết mã và kiểm thử | Cài, gỡ, cài lại trên laptop thật ngày 25/12 và quay clip; phát hiện service không chạy, biểu tượng không hiện sau khi ghép đôi, mất Wi-Fi sau khi gỡ. Ngày 29/12 cài lại, thử vượt rào, tắt agent 10 lần và gỡ; phát hiện gỡ còn sót service | Nguyễn Phú Bình (mã), Bùi Chí Giang (cài đặt và thử) |
-| Dashboard | Viết mã theo yêu cầu và trang tham khảo của nhóm | Xem trên trình duyệt, yêu cầu làm lại vào các ngày 14/11, 20/11, 13/12, 24/12 và 26/12 | Trần Minh Kha |
-| Phụ lục mạng M1–M6 | Viết nháp, soạn lệnh đo, tính số liệu, chạy các phép ghi "mô phỏng" | Tự chạy script đo CPU, RAM, DNS và các lệnh `nslookup`, `Test-NetConnection` trên Windows ngày 25/12; ngày 29/12 đo trên Windows độ trễ đổi luật và lệnh khẩn, đếm giờ, mất mạng, máy chủ ngừng, tắt agent; đọc lại ngày 28/12 | Nguyễn Phú Bình |
-| Quyền riêng tư, pháp luật, mô hình mối đe dọa | Viết nháp | Đọc lại ngày 28/12 | Trần Minh Kha (riêng tư, pháp luật), Bùi Chí Giang (bảo mật) |
-| `BaoCao.docx` | Viết nháp, vẽ sơ đồ, điền số, dựng lại tệp Word từ bản v2, viết gọn lại ngày 29/12 | Đọc lại và hoàn thiện bản v2 ngày 28/12 | Trần Minh Kha |
-| Video demo | Cắt ghép, lồng tiếng, phụ đề | Tự quay các cảnh trên máy thật, xem bản dựng rồi đăng YouTube | Trần Minh Kha |
+**MỤC LỤC**
 
-## 4. Đã kiểm chứng tới đâu
+[1. Thông tin chung và phạm vi khai báo](#1-thông-tin-chung-và-phạm-vi-khai-báo)
 
-Ngày 29/12/2026, nhóm chạy kiểm thử tự động trên macOS: 469 ca đều đạt ([ảnh chụp](anh/kiem-thu.png)). Dashboard qua được kiểm tra kiểu, lint và build. Việc rà soát mã do một tác nhân AI khác làm, không phải người.
+[1.1. Công cụ và mô hình sử dụng](#11-công-cụ-và-mô-hình-sử-dụng)
 
-Cùng ngày, nhóm quay và đo lại trên laptop Windows, gồm cả thưởng giờ, nhắc nghỉ mắt, mất mạng và máy chủ ngừng. Số liệu từng mẫu nằm trong [`docs/so_lieu`](so_lieu).
+[1.2. Nguyên tắc ghi nhận và kiểm chứng](#12-nguyên-tắc-ghi-nhận-và-kiểm-chứng)
 
-Những gì chưa kiểm chứng đủ:
+[2. Nhật ký làm việc với Claude Code (11/11 – 29/12/2026)](#2-nhật-ký-làm-việc-với-claude-code-1111--29122026)
 
-- Mọi phép thử trên Windows làm trên một laptop. Lỗi còn lại và danh sách chưa thử nằm ở mục "Tình trạng kiểm chứng" của [`README.md`](../README.md#tình-trạng-kiểm-chứng).
-- Mất mạng, máy chủ ngừng và sai số đếm giờ mới đo một lần. CPU, RAM và độ trễ DNS đo ngày 25/12.
-- Cách mở script gỡ cài đặt được sửa sau buổi thử.
-- Nhiều máy con cùng lúc và tài khoản Windows thứ hai mới có số mô phỏng trên macOS.
-- Về pháp luật, mới đọc bản Công báo của Điều 24 Luật 91/2025/QH15 và Điều 16 Luật 116/2025/QH15. Các văn bản còn lại tra qua trang tổng hợp.
+[2.1. Phiên 1: Thiết kế kiến trúc và viết bản đầu (11/11 – 21/11/2026)](#21-phiên-1-thiết-kế-kiến-trúc-và-viết-bản-đầu-1111--21112026)
+
+[2.2. Phiên 2: Rà soát và chuẩn bị chạy trên Windows (30/11/2026)](#22-phiên-2-rà-soát-và-chuẩn-bị-chạy-trên-windows-30112026)
+
+[2.3. Phiên 3: Làm lại giao diện (13/12/2026)](#23-phiên-3-làm-lại-giao-diện-13122026)
+
+[2.4. Phiên 4: Sửa lỗi, chạy trên Windows thật, đo đạc và tài liệu (24/12 – 29/12/2026)](#24-phiên-4-sửa-lỗi-chạy-trên-windows-thật-đo-đạc-và-tài-liệu-2412--29122026)
+
+[3. Nhật ký làm việc với Google Antigravity (25/12 – 29/12/2026)](#3-nhật-ký-làm-việc-với-google-antigravity-2512--29122026)
+
+[3.1. Phiên 1: Kiểm tra tài liệu, cài đặt Windows và phát hiện lỗi service (25/12/2026)](#31-phiên-1-kiểm-tra-tài-liệu-cài-đặt-windows-và-phát-hiện-lỗi-service-25122026)
+
+[3.2. Phiên 2: Khởi động lại quy trình, vá win_service.py và đo số liệu (25/12 – 27/12/2026)](#32-phiên-2-khởi-động-lại-quy-trình-vá-win_servicepy-và-đo-số-liệu-2512--27122026)
+
+[3.3. Phiên 3: Triển khai Windows, sửa lỗi gỡ cài đặt, mở PR và hoàn thiện báo cáo (29/12/2026)](#33-phiên-3-triển-khai-windows-sửa-lỗi-gỡ-cài-đặt-mở-pr-và-hoàn-thiện-báo-cáo-29122026)
+
+[4. Tổng hợp mức độ sử dụng AI và kiểm chứng của nhóm](#4-tổng-hợp-mức-độ-sử-dụng-ai-và-kiểm-chứng-của-nhóm)
+
+# 1. Thông tin chung và phạm vi khai báo
+
+## 1.1. Công cụ và mô hình sử dụng
+
+Trong suốt quá trình thực hiện đồ án **OpenGuard Kids (OGK)**, nhóm sử dụng hai trợ lý lập trình chính trên hai môi trường bổ trợ nhau (macOS cho máy chủ/giao diện/kiểm thử tự động và Windows 11 cho triển khai/gỡ lỗi agent thực tế), kèm công cụ tổng hợp giọng đọc cho video demo (Bảng 1).
+
+***Bảng 1.*** *Danh sách công cụ và mô hình AI sử dụng trong đồ án*
+
+| **Công cụ** | **Mô hình / Phiên bản** | **Phạm vi sử dụng** | **Thời gian** |
+| --- | --- | --- | --- |
+| **Claude Code** (Anthropic) | Fable 5.2, Opus 5.5, Sonnet 5.5, Sonnet 5, Haiku 5.5, Opus 5.6 | Phân tích đề bài, thiết kế đặc tả, sinh mã nguồn (server, agent, dashboard), viết ca kiểm thử tự động, dựng video và bản nháp tài liệu (`4` phiên lưu cục bộ). | 11/11 – 29/12/2026 |
+| **Google Antigravity** | Gemini Hydrogen Medium | Triển khai và kiểm thử trực tiếp trên Windows thật, chẩn đoán Event Log, sửa lỗi `win_service.py` / `uninstall.ps1` / `tray`, mở PR lên GitHub, chuyển đổi và rà soát báo cáo (`3` phiên, `87` lượt). | 25/12 – 29/12/2026 |
+| **VieNeu-TTS** | — | Tạo giọng đọc tổng hợp cho video demo (giọng Hải Đăng). | 25/12 & 29/12/2026 |
+| **Công cụ bổ trợ** | `markitdown` (`0.1.10`), `gh` CLI, PowerShell 5.1, Microsoft Word | Chuyển `.docx` sang `.md`, tạo Pull Request trên GitHub, chạy lệnh kiểm chứng trên Windows. | 25/12 – 29/12/2026 |
+
+## 1.2. Nguyên tắc ghi nhận và kiểm chứng
+
+Nhật ký áp dụng nguyên tắc **AI-First, không AI-only** và **Human Review**:
+
+* Nhóm trực tiếp lựa chọn các quyết định thiết kế (như mô hình kiến trúc, chữ ký Ed25519, Caddy, Windows Firewall, phạm vi LAN) và chịu trách nhiệm toàn bộ đối với mã nguồn, số liệu và báo cáo nộp.
+* Các câu lệnh gốc ở phần **Claude Code** giữ nguyên văn (chỗ `[…]` là phần đã rút gọn), chọn lọc các tương tác làm thay đổi sản phẩm hoặc quyết định của nhóm.
+* Các tương tác ở phần **Google Antigravity** được tổng hợp từ lịch sử `3` phiên làm việc thực tế trên máy Windows.
+
+# 2. Nhật ký làm việc với Claude Code (11/11 – 29/12/2026)
+
+## 2.1. Phiên 1: Thiết kế kiến trúc và viết bản đầu (11/11 – 21/11/2026)
+
+Mô hình sử dụng: **Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5**.
+
+***Bảng 2.*** *Nhật ký Phiên 1 với Claude Code*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Claude Code** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 11/11/2026 06:29 PM | Phân tích nội dung dự án trong `content`, đưa ra kiến trúc hệ thống và hỏi kỹ trước khi làm. | Phân tích đề bài, hỏi từng câu về phạm vi, giao diện, môi trường chạy và đề xuất 3 hướng kiến trúc cho agent. | Nhóm trả lời từng câu hỏi và tự chọn phương án. |
+| 11/11/2026 06:40 PM | Đồng ý hướng A + Ed25519. | Chốt hướng A và chữ ký Ed25519 cho chính sách; trình bày phần 1/6 của đặc tả. | Nhóm duyệt từng phần đặc tả rồi mới cho viết tiếp. |
+| 11/11/2026 06:44 PM | Đổi tên `next-app/` → `dashboard/` cho khớp, phần 1 ổn. | Cập nhật tên thư mục và trình bày phần tiếp theo của đặc tả. | Nhóm duyệt nội dung trước khi chuyển bước. |
+| 11/11/2026 06:50 PM | Dùng Windows Firewall và phần 4 ổn. | Chốt Windows Firewall; trình bày phần bảo mật và đề xuất thêm Caddy làm lớp TLS. | Nhóm xem xét phương án HTTPS cho Next.js. |
+| 11/11/2026 06:52 PM | Đồng ý thêm Caddy làm lớp TLS và phần 5 ổn. | Chốt Caddy; trình bày phần kiểm thử, đo đạc M4/M5 và giao diện. | Nhóm rà soát tiêu chí kiểm thử. |
+| 11/11/2026 06:56 PM | `git init` và gắn repo `networking_project.git`, phần 6 ổn. | Lưu đặc tả vào repo, khởi tạo git, gắn remote GitHub, thêm `.gitignore` tránh đẩy khóa và DB. | Nhóm tạo repo và cung cấp địa chỉ remote. |
+| 11/11/2026 07:13 PM | Chia task từng tuần cho các subagent để hoàn thành trong ngày. | Chia việc cho nhiều tác nhân AI; sinh mã máy chủ, agent, dashboard, kiểm thử và bản nháp tài liệu (`f9dbd0f` … `873dc42`). | Nhóm đã chốt kiến trúc trước khi sinh mã. |
+| 12/11/2026 07:04 AM | Hoàn thiện dashboard, fix `package.json` và `AGENTS.md` để chạy được giao diện web. | Hoàn thiện dashboard, chạy thử trên Chrome (đăng nhập, 6 trang phụ huynh, 3 trang của trẻ). | Nhóm đánh giá giao diện chưa đạt và yêu cầu làm lại ngày 14/11. |
+| 12/11/2026 08:03 AM | Đọc lại toàn bộ thư mục, xóa tệp/thư mục không dùng. | Rà soát và xóa các tệp thừa (`8791c46`). | Nhóm kiểm tra cấu trúc thư mục sau dọn dẹp. |
+| 14/11/2026 12:27 AM | Cải tiến front-end cho gọn hơn, thêm hiệu ứng cuộn (`lenis`). | Làm lại giao diện dashboard và thêm cuộn mượt (`703a8fc`). | Nhóm duyệt lại phần hiển thị front-end. |
+| 20/11/2026 04:56 PM | Xem 2 video mẫu `@VID_1.mp4`, `@VID_2.mp4` của giảng viên để đối chiếu và nâng cấp BE/FE. | Phân tích video qua ảnh chụp từng đoạn, liệt kê các mục cần nâng cấp (báo rõ không nghe được tiếng). | Nhóm chọn thứ tự làm: mục 1, 8, 5, 3 trước; mục 2, 4, 6, 7 sau. |
+| 20/11/2026 05:00 PM | Làm mục 1, 8, 5, 3 và nâng cấp màn hình phù hợp trẻ nhỏ. | Thêm bước trẻ đọc và đồng ý, xin thêm giờ, phụ huynh duyệt; làm lại màn hình trẻ (`c74dadc`, `333` ca đạt). | Nhóm kiểm tra luồng tương tác của trẻ. |
+| 20/11/2026 05:29 PM | Chạy `next upgrade --agent=security`. | Nâng Next.js từ `16.4.4` lên `16.4.6` để vá lỗ hổng bảo mật (`808bb6d`). | Nhóm xác nhận bản vá bảo mật. |
+| 20/11/2026 05:38 PM | Làm tiếp mục 2, 4, 6, 7 theo `@ui.md` và ảnh nền gia đình trên Next.js. | Hoàn thiện 4 mục còn lại và dựng lại dashboard Next.js theo mô tả (`6347691`). | Nhóm cung cấp mô tả `ui.md` và ảnh tham khảo. |
+| 21/11/2026 08:43 PM | Giải thích lỗi `ECONNREFUSED 127.0.0.1:8000` khi chạy `npm run dev`. | Giải thích dashboard cổng `3000` chưa thấy API cổng `8000` đang tắt. | Lỗi phát sinh khi nhóm tự chạy thử dashboard. |
+| 21/11/2026 08:47 PM | Sửa lỗi `Cannot read properties of undefined (reading 'toLowerCase')` ở `theme-provider.tsx`. | Sửa trình xử lý phím tắt đổi giao diện khi trình duyệt tự điền mật khẩu. | Nhóm phát hiện lỗi khi tự kiểm thử đăng nhập. |
+
+## 2.2. Phiên 2: Rà soát và chuẩn bị chạy trên Windows (30/11/2026)
+
+Mô hình sử dụng: **Opus 5.5, Sonnet 5.5, Sonnet 5**.
+
+***Bảng 3.*** *Nhật ký Phiên 2 với Claude Code*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Claude Code** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 30/11/2026 05:59 PM | Đổi tiêu đề và rà soát toàn bộ dự án bằng `spec kit`. | Đối chiếu mã với đặc tả, chỉ ra `12` lỗi (1 rất nặng, 4 nặng ở máy chủ và agent). | Nhóm yêu cầu sửa toàn bộ `12` lỗi. |
+| 30/11/2026 06:10 PM | Sửa các lỗi 1–5 rồi tiếp tục 6–12. | Viết kiểm thử trước cho lỗi 1–9, sửa đủ `12` lỗi (`379` ca kiểm thử đạt). | Nhóm kiểm tra kết quả kiểm thử sau sửa. |
+| 30/11/2026 06:25 PM | Giải thích workflow từng bước để kết nối máy Windows thật (chỉ giải thích, không code). | Trình bày luồng kết nối cổng `443` và các bước cài đặt; lưu ý phần Windows chưa chạy thật. | Nhóm nắm quy trình chuẩn bị cài lên Windows. |
+| 30/11/2026 06:29 PM | Hỏi phương án deploy lên VPS để không phải bật Mac liên tục. | Đề xuất chuyển máy chủ lên VPS và vẽ mô hình mới. | Nhóm từ chối chuyển sang VPS ở đồ án chính, giữ mô hình LAN và chỉ đưa VPS vào hướng phát triển. |
+| 30/11/2026 06:33 PM | Tổng hợp 2 hướng vào 1 file Markdown (chính: LAN; phát triển: VPS). | Viết tài liệu hướng dẫn kết nối LAN và mục hướng phát triển VPS. | Nhóm duyệt phân tách phạm vi đồ án. |
+| 30/11/2026 06:43 PM | Đọc và phân tích repo `chadyi/StudyOnTV` xem ứng dụng được gì. | So sánh hai dự án, phát hiện lỗ hổng trẻ tắt biểu tượng liên tục làm agent ngừng kiểm soát. | Nhóm yêu cầu không chép mã và ghi lại kịch bản để thử trên Windows thật. |
+| 30/11/2026 06:49 PM | Viết rõ kịch bản lỗi tắt biểu tượng thành file Markdown để test trên Windows. | Lập kế hoạch thử việc tắt biểu tượng khay hệ thống trên Windows. | Nhóm chạy thử thực tế ngày 29/12: 3 lần đầu mở lại, sau đó tạm ngưng và báo đỏ phụ huynh. |
+
+## 2.3. Phiên 3: Làm lại giao diện (13/12/2026)
+
+Mô hình sử dụng: **Opus 5.5, Sonnet 5.5**.
+
+***Bảng 4.*** *Nhật ký Phiên 3 với Claude Code*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Claude Code** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 13/12/2026 08:26 PM | Thiết kế lại website theo phong cách hiện đại (phông chữ, bảng màu, khoảng cách, thanh điều hướng). | Thiết kế lại trang đăng nhập, danh sách con, trang từng bé và màn hình trẻ. | Nhóm xem xong và yêu cầu làm lại theo trang tham khảo khác. |
+| 13/12/2026 08:53 PM | Tham khảo UI/UX của `jellykit.site` để dựng lại phù hợp với đồ án. | Làm lại giao diện theo phong cách trang tham khảo, giữ nguyên tính năng. | Nhóm phát hiện thanh giờ hoạt động chưa ổn. |
+| 13/12/2026 09:04 PM | Sửa phần thanh giờ hoạt động nhìn giống AI. | Thay 48 cột bằng một dải thời gian 24 giờ có ghi giờ trên từng khối. | Nhóm kiểm tra lại hiển thị dải 24 giờ. |
+| 13/12/2026 09:16 PM | Chỉnh lại câu từ trên website để bớt giọng văn AI (`AI SLOP`). | Viết lại câu chữ trên trang phụ huynh và màn hình của trẻ, thống nhất cách xưng hô. | Nhóm duyệt lại toàn bộ nội dung giao diện. |
+
+## 2.4. Phiên 4: Sửa lỗi, chạy trên Windows thật, đo đạc và tài liệu (24/12 – 29/12/2026)
+
+Mô hình sử dụng: **Opus 5.6**.
+
+***Bảng 5.*** *Nhật ký Phiên 4 với Claude Code*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Claude Code** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 24/12/2026 10:51 PM | Kiểm tra chéo toàn bộ thư mục với `QuanLyMayTinhTreEm.docx` và ảnh yêu cầu; rà soát giao diện. | Tìm thêm `11` lỗi mà `379` ca kiểm thử chưa bắt được; ghi nhận phần Windows chưa chạy thật. | Nhóm chọn sửa `6` lỗi trước rồi làm lại giao diện. |
+| 24/12/2026 11:00 PM | Sửa `6` lỗi trước rồi làm lại giao diện. | Sửa `6` lỗi (gồm chính sách mặc định cho trẻ) và làm lại giao diện (`397` ca đạt). | Nhóm kiểm tra lại kết quả trước khi sửa tiếp. |
+| 24/12/2026 11:35 PM | Commit vào `dev` rồi sửa `5` lỗi còn lại. | Sửa `5` lỗi còn lại (hạn mức tính theo bé thay vì theo máy; `414` ca đạt). | Nhóm chuẩn bị chạy thử thực tế trên Windows. |
+| 24/12/2026 11:46 PM | Lập checklist Excel chi tiết để hoàn thành đồ án. | Tạo file Excel liệt kê đủ bước cài đặt, thử Windows, đo số liệu và tài liệu. | Nhóm dùng checklist để điều phối buổi test. |
+| 25/12/2026 12:35 AM | Sửa mục M1.1 rồi commit vào `dev`. | Sửa thứ tự lọc DNS ở M1.1 cho khớp mã: bước chặn đứng trước SafeSearch (`517a55f`). | Nhóm rà soát khớp giữa tài liệu mạng và mã nguồn. |
+| 25/12/2026 11:10 AM | Hỏi vì sao chờ 1 phút chưa thấy biểu tượng OGK xuất hiện. | Kiểm tra log máy chủ thấy thiết bị đã ghép đôi nhưng chưa gửi heartbeat, nghi service Windows chưa chạy. | Nhóm phát hiện khi cài trên laptop thật (kiểm thử trên Mac không bắt được). |
+| 25/12/2026 12:13 PM | Sửa lỗi Teredo rồi đóng gói lại `ogk-src`. | Tìm nguyên nhân card ảo Teredo chỉ có IPv6 nên không giữ DNS `127.0.0.1`; sửa chỉ quản lý card có IPv4 (`417` ca đạt). | Nhóm kiểm tra lại trên môi trường Windows. |
+| 25/12/2026 02:11 PM | Hỏi vì sao máy Windows gỡ rồi vẫn không nối Wi-Fi được. | Giải thích OGK đổi DNS sang `127.0.0.1` và đưa lệnh kiểm tra, trả DNS về tự động. | Nhóm phát hiện khi gỡ thử ngày 25/12 (ngày 29/12 không lặp lại). |
+| 25/12/2026 09:09 PM | Dựng video demo từ `src_video` (lồng tiếng Hải Đăng, phụ đề, cắt ảnh cho báo cáo). | Cắt ghép video `5` phút `24` giây, lồng tiếng `VieNeu-TTS`, phụ đề và đoạn kết. | Nhóm tự quay toàn bộ cảnh máy thật; bản này sau đó được thay bằng video ngày 29/12. |
+| 25/12/2026 11:15 PM – 11:38 PM | Chèn `9` ảnh vào báo cáo; sửa `README`, `AI_USAGE` và lỗi giữ luật cũ khi ghép đôi lại. | Chèn ảnh, đánh lại số hình/mục lục; sửa lỗi trùng số phiên bản luật khi ghép đôi lại (`420` ca đạt). | Nhóm kiểm tra lại bộ 60 tên miền sau khi sửa. |
+| 26/12/2026 09:04 AM | Làm lại trang đăng nhập với con cú chuyển động theo giờ và ngủ khi bật nền tối. | Thiết kế lại trang đăng nhập có con cú theo giờ trong ngày và trạng thái ngủ. | Nhóm duyệt hiệu ứng giao diện đăng nhập. |
+| 27/12/2026 07:53 AM | Điền số liệu, thông tin nhóm (`25CTT1`, `25120053`, `25120027`, `25120072`) vào báo cáo; phần thiếu tạm mô phỏng. | Điền CPU/RAM/DNS từ số đo Windows; phần còn lại chạy giả lập trên Mac và ghi rõ `"mô phỏng"`. | Ngày 29/12 nhóm đo thật lại trên Windows để thay thế. |
+| 28/12/2026 09:38 PM – 10:15 PM | Dọn `docs/`, viết lại bằng `humanizer`, liệt kê tệp thừa trên git. | Đề nghị giữ `7/12` tệp `.md`; rút gọn `4` tệp `docs/` khoảng `39%` giữ nguyên số liệu; liệt kê `52/310` tệp thừa trên repo. | Nhóm duyệt danh sách tệp cần giữ và yêu cầu xóa tệp thừa khỏi git. |
+| 29/12/2026 12:11 AM – 12:16 AM | Dùng `tcpdump` thay Wireshark theo yêu cầu giảng viên, chèn ảnh vào báo cáo. | Xác nhận đề cho phép `tcpdump`, viết script bắt gói, chèn ảnh và bảng gói tin; giữ nhãn `"mô phỏng"` cho phần chạy trên Mac. | Nhóm tự chạy `tcpdump` trên Mac, chụp ảnh và đo lại trên Windows trong ngày 29/12. |
+| 29/12/2026 12:29 AM – 12:43 AM | Kiểm tra đủ yêu cầu F1–F5; bỏ `session.ip`; phát triển thêm thưởng giờ nhiệm vụ và nhắc nghỉ mắt 20-20-20. | Xác nhận đủ F1–F5; bỏ `session.ip` không dùng; chia 3 subagent cài đặt 2 tính năng mới ở server, agent, dashboard. | Nhóm chạy thử trực tiếp cả hai tính năng trên laptop Windows ngày 29/12. |
+| 29/12/2026 09:10 AM – 12:19 PM | Sửa lỗi Wi-Fi nối chậm, sai số giây ngoài khung giờ, lỗi Python 3.11/3.12 (`asyncio.Runner`), thử đổi tên `Steam` → `MathTest`, sửa lặp dòng `Cài lại DNS`. | Sửa lỗi khởi động `OGKAgent` tương thích Python 3.11/3.12 (`466` ca đạt); hướng dẫn thử `MathTest.exe` (SHA-256); phân tích `netsh` tìm ra Windows nhận lại DNS IPv6 và vá giữ `::1`. | Nhóm tự chạy `MathTest.exe` (vẫn bị đóng), tự chạy `netsh` trên Windows gửi log cho AI. |
+| 29/12/2026 01:02 PM – 02:07 PM | Gửi số liệu mục 46 (`16,4–19,3s`) và ảnh lỗi Bước 54 khi gỡ bằng mật khẩu. | Tính p50 `17,3s` (đính chính dự đoán cũ 5–10s là sai); xác nhận gỡ bằng mật khẩu mới xong một nửa. | Nhóm trực tiếp đo và phát hiện lỗi gỡ cài đặt trên Windows thật. |
+| 29/12/2026 04:26 PM – 07:02 PM | Dựng lại video từ `src_video` (gồm 3 clip khóa máy `179...`), viết gọn báo cáo dưới 30 trang bằng `humanizer`, push `dev` và `main`. | Dựng video `6` phút `58` giây; cập nhật số đo từ clip (khóa từ xa `4,3s`, ngoài khung giờ `5,7s`); gộp nhánh và thêm 2 kiểm thử (`471` ca đạt). | Nhóm quay toàn bộ clip trên laptop Windows; phần gỡ cài đặt tiếp tục được kiểm chứng và sửa dứt điểm ở Antigravity. |
+
+# 3. Nhật ký làm việc với Google Antigravity (25/12 – 29/12/2026)
+
+Mô hình sử dụng: **Gemini Hydrogen Medium** (`3` phiên, tổng `87` lượt tương tác của nhóm).
+
+## 3.1. Phiên 1: Kiểm tra tài liệu, cài đặt Windows và phát hiện lỗi service (25/12/2026)
+
+***Bảng 6.*** *Nhật ký Phiên 1 với Google Antigravity (`22` lượt)*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Antigravity** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 25/12/2026 10:32 AM | Đọc `Checklist_hoan_thanh_do_an.xlsx`, `BaoCao.docx`, `QuanLyMayTinhTreEm.docx`; trích chi tiết Sheet `1 Cài đặt`, `2 Thử Windows` và lệnh PowerShell. | Trích xuất cấu hình tham số (`10.10.3.85`, SPKI) và toàn bộ lệnh PowerShell phần B–C và Sheet 2. | Nhóm rà soát checklist và bắt đầu cài đặt trên máy Windows thật. |
+| 25/12/2026 10:37 AM – 10:42 AM | Báo lỗi `winget` không có trên máy, `py -3` trỏ về `miniconda3`; gửi `netstat -ano` cổng `53`. | Hướng dẫn tải bộ cài chính thức Python `3.12.8` amd64 (`InstallAllUsers=1 PrependPath=1`); xác nhận cổng `53` trống (chỉ có `5353/5355` mDNS/LLMNR và `TIME_WAIT`). | Nhóm tự chạy PowerShell Admin, kiểm tra `py -3` và `py -3.12` đều trỏ về `C:\Program Files\Python312\python.exe`. |
+| 25/12/2026 10:44 AM – 10:52 AM | Hỏi đổi đường dẫn `ogk-src` sang `D:\ogk-src` và thay mã ghép đôi `VSQP-QXRS`. | Xác nhận đổi ổ `D:` hợp lệ (lưu ý quyền đọc cho `be_an`) và xuất lại bộ lệnh từ B7–E1 với `D:\ogk-src` và mã `VSQP-QXRS`. | Nhóm chủ động đặt mã nguồn ở `D:\ogk-src` và thực hiện cài đặt. |
+| 25/12/2026 11:04 AM – 11:23 AM | Hỏi vị trí làm C4–C5; báo đã đăng nhập `be_an` nhưng không thấy biểu tượng OGK; gửi ảnh `Get-Service OGKAgent` và traceback Event Log. | Hướng dẫn kiểm tra Settings khay hệ thống và Event Log; chẩn đoán từ traceback lỗi `signal.set_wakeup_fd` trong `win_service.py:75` do `ProactorEventLoop` chạy trên worker thread; hướng dẫn vá `SelectorEventLoop` và kiểm tra `OGKAgent`, `nslookup`, `OGK-Block-DNS-UDP-IPv4`. | Nhóm phát hiện `OGKAgent` ở trạng thái `Stopped`, trích xuất Event Log cho AI, áp dụng bản vá và xác nhận DNS `127.0.0.1` + firewall hoạt động. |
+
+## 3.2. Phiên 2: Khởi động lại quy trình, vá win_service.py và đo số liệu (25/12 – 27/12/2026)
+
+***Bảng 7.*** *Nhật ký Phiên 2 với Google Antigravity (`28` lượt)*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Antigravity** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 25/12/2026 02:38 PM – 02:43 PM | Bắt đầu lại từ đầu theo checklist; kiểm tra và sửa `agent/service/win_service.py`; hướng dẫn chạy lại. | Sửa `OGKService.SvcDoRun()` trong `d:\ogk-src\agent\service\win_service.py` dùng `loop_factory=asyncio.SelectorEventLoop`, chạy `py_compile` + import thử `OGKAgent`, hướng dẫn chạy lại bước C2. | Nhóm phát hiện Python Windows chung chưa cài `pytest` và chạy lại quy trình cài đặt thực tế. |
+| 25/12/2026 02:48 PM – 04:23 PM | Đối chiếu `Checklist_hoan_thanh_do_an1.xlsx` theo IP mới `172.18.209.138`; xuất file `.md` hướng dẫn tổng quát; dọn tiến trình cũ, xử lý lỗi tiếng Việt PowerShell, `Checkpoint-Computer`. | Tạo hướng dẫn `.md` trọn bộ từ đầu đến cuối; hướng dẫn gỡ sạch bản cũ để bắt đầu lại từ đầu và giải thích nguyên nhân lỗi hiển thị/encoding PowerShell. | Nhóm tự chạy lệnh kiểm tra `OGKAgent` và các điều kiện tiên quyết trên máy Windows. |
+| 25/12/2026 05:07 PM – 05:32 PM | Tổng hợp lệnh chạy cho Admin và tài khoản `be_an`; tách riêng lệnh đo số liệu lưu ở chỗ `be_an` mở được; báo lệnh `p2` chạy lâu. | Tách riêng file `.md` chứa bộ lệnh đo cho `be_an` và giải thích hành vi thực thi của lệnh đo. | Nhóm tự đăng nhập `be_an` chạy trực tiếp các phép đo trên máy thật. |
+| 25/12/2026 – 27/12/2026 | Ghi dữ liệu đã đo vào báo cáo, chỉ ra số liệu thiếu; cài skill `blader/humanizer`; tạo `BaoCao.md` có bìa, đánh số chân trang, rà văn phong và xuất PDF. | Tổng hợp số đo vào báo cáo; cài skill `humanizer`, dựng `BaoCao.md` đồng bộ cấu trúc `BaoCao.docx`, loại bỏ câu mang văn phong AI và xuất tệp PDF. | Nhóm rà soát nội dung báo cáo và đối chiếu với số liệu đo thực tế. |
+
+## 3.3. Phiên 3: Triển khai Windows, sửa lỗi gỡ cài đặt, mở PR và hoàn thiện báo cáo (29/12/2026)
+
+***Bảng 8.*** *Nhật ký Phiên 3 với Google Antigravity (`37` lượt)*
+
+| **Thời gian** | **Yêu cầu của nhóm (Prompt)** | **Đầu ra của Antigravity** | **Human Review / Kiểm chứng** |
+| --- | --- | --- | --- |
+| 29/12/2026 10:16 AM – 10:47 AM | Thực hiện Phần B & soạn lệnh Phần C theo `OGK_quay_lai_tren_Windows.xlsx` với nguồn `D:\ogk-src2\ogk-src`; xử lý lỗi khóa tệp `hosts`, lỗi hiển thị tiếng Việt PowerShell và xóa Phần C để làm lại. | Kiểm tra gói mới (`SCHEDULE_SEC = 10`), vá `win_service.py` trong `ogk-src2`, soạn lệnh Phần B–C trỏ `D:\ogk-src2\ogk-src`, hướng dẫn ghi `hosts` qua `.NET WriteAllLines` / Notepad Admin và đổi font Console sang Consolas / Windows Terminal. | Nhóm giữ đường dẫn `D:\ogk-src2\ogk-src`, phân biệt lỗi hiển thị font (copy ra ngoài bình thường), chạy `install.ps1` thành công và chủ động dọn làm lại Phần C. |
+| 29/12/2026 01:44 PM – 02:28 PM | Gỡ lỗi Bước 53 (bấm gỡ bằng mật khẩu phụ huynh không tắt chấm xanh mà hiện *"Đang kết nối lại OGK"*, Bước 54 vẫn còn `OGKAgent` `Stopped` và 2 thư mục `True`). | Qua `ogk-uninstall.log`, Event Log và chạy thử tái hiện `t.ps1` trong sandbox, phát hiện `DETACHED_PROCESS` làm `powershell.exe` 5.1 thoát mã `0` không chạy `-File uninstall.ps1`; đổi sang `CREATE_NO_WINDOW` + log `ogk-uninstall-svc.log` (`win_service.py`), thêm `on_exit` tự thoát tray sau `3s` (`overlay.py`, `main.py`), và thêm `Stop-Process -Force` + thử lại 5 lần ở Bước 2 & 5 + `ogk-uninstall-steps.log` (`uninstall.ps1`). | Nhóm cài lại và test Bước 53–54 nhiều vòng trên `be_an`, gửi đầy đủ log, Event Log và ảnh chụp giúp khoanh vùng đúng nguyên nhân gốc. |
+| 29/12/2026 01:46 PM & 03:04 PM | Cài plugin GitHub, đối chiếu `D:\ogk-src2\ogk-src` với nhánh `main` của `networking_project` và mở PR cho các phần đã sửa. | Đối chiếu bỏ qua CRLF/LF (phát hiện 5 tệp mới và 31 tệp khác nội dung); mở **PR #3** (đã merge) cho `win_service.py` và **PR #4** (`fix/parent-uninstall-cleanup`) tách riêng 4 tệp sửa lỗi gỡ cài đặt. | Nhóm cài plugin GitHub, xác thực tài khoản và yêu cầu rà soát diff sạch trước khi mở PR. |
+| 29/12/2026 06:10 PM – 07:25 PM | Cài global skill `microsoft/markitdown`, chuyển `BaoCao.docx` sang `BaoCao.md`, đối chiếu nội dung, chạy `/humanizer`, hướng dẫn đồng bộ Header/Footer Word và kiểm tra `BaoCao_7_23pm.pdf`. | Tạo global skill `markitdown` + `.venv` (`0.1.10`); xuất `BaoCao.md` (`65,663` bytes); xác nhận `593/593` đoạn nội dung chính (>15 ký tự) khớp 100%; đề xuất `15` điểm sửa văn phong + `15` chỗ ghi *"mô phỏng / chưa thử"*; hướng dẫn `Link to Previous` trong Word; rà soát đủ `29` trang `BaoCao_7_23pm.pdf` (chỉ ra lỗi ký tự `VieNeuTTS` và 7 chỗ chưa cập nhật hết). | Nhóm tự sửa văn phong, đồng bộ Header/Footer, cập nhật Mục lục/Danh mục trong `BaoCao.docx`, xuất `BaoCao_7_23pm.pdf` và yêu cầu loại bỏ các ghi chú chưa chạy thử sau khi đã kiểm chứng đủ trên Windows. |
+
+# 4. Tổng hợp mức độ sử dụng AI và kiểm chứng của nhóm
+
+***Bảng 9.*** *Tổng hợp vai trò của AI và phần kiểm chứng của nhóm theo từng hạng mục*
+
+| **Hạng mục** | **Công cụ AI** | **AI thực hiện** | **Nhóm tự thực hiện và kiểm chứng** |
+| --- | --- | --- | --- |
+| **Kiến trúc và đặc tả** | Claude Code | Phân tích đề bài, gợi ý phương án và soạn đặc tả. | Trả lời hỏi đáp, chọn 10 quyết định `D1–D10`, loại bỏ hướng VPS khỏi phạm vi chính, đối chiếu đề bài. |
+| **Máy chủ, lõi agent, giao diện** | Claude Code | Sinh mã nguồn FastAPI, `ogk_core`, `ogk_win`, `service`, `tray`, Next.js; viết `471` ca kiểm thử. | Chạy thử dashboard, phát hiện lỗi UI/UX (`AI SLOP`, thanh giờ, trang đăng nhập), đề xuất tính năng nhiệm vụ & nghỉ mắt, quyết định bỏ `session.ip`. |
+| **Triển khai & gỡ lỗi trên Windows thật** | Google Antigravity, Claude Code | Chẩn đoán Event Log, vá `win_service.py` (`SelectorEventLoop`, `CREATE_NO_WINDOW`), `tray` (`on_exit`), `uninstall.ps1`; mở PR #3 và PR #4. | Cài đặt trên laptop Windows 11 thật, tự chạy toàn bộ kịch bản kiểm thử (`be_an`, `be_hai`, `MathTest.exe`, `netsh`, `tcpdump`), cung cấp log và ảnh chụp xác minh. |
+| **Báo cáo và video demo** | Claude Code, Google Antigravity, VieNeu-TTS | Dựng khung báo cáo, cắt ghép video, phụ đề, lồng tiếng; cài `markitdown` & `humanizer` để đối chiếu và rà văn phong. | Quay toàn bộ clip và chụp ảnh thực tế trên Windows/Mac, biên tập nội dung cuối trong `BaoCao.docx`, đồng bộ Header/Footer, Mục lục |

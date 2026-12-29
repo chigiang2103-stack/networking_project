@@ -172,7 +172,6 @@ Số liệu đầy đủ ở [`docs/BaoCaoKyThuatMang.pdf`](docs/BaoCaoKyThuatMa
 
 | Tệp | Nội dung |
 |---|---|
-| [`docs/BaoCao.docx`](docs/BaoCao.docx) | Báo cáo chính |
 | [`docs/BaoCaoKyThuatMang.pdf`](docs/BaoCaoKyThuatMang.pdf) | Phụ lục mạng M1–M6 |
 | [`docs/PRIVACY.md`](docs/PRIVACY.md), [`docs/PRIVACY_KID.md`](docs/PRIVACY_KID.md) | Dữ liệu và quyền riêng tư, bản cho trẻ đọc |
 | [`docs/THREATMODEL.md`](docs/THREATMODEL.md) | Bảng STRIDE và checklist ASVS |

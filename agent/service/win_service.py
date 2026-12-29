@@ -85,7 +85,7 @@ class OGKService(_ServiceBase):
             _launch_uninstall()
 
     def SvcStop(self):
-        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING, waitHint=STOP_WAIT_HINT_MS)
+        self.ReportbServiceStatus(win32service.SERVICE_STOP_PENDING, waitHint=STOP_WAIT_HINT_MS)
         if self.runtime is not None:
             self.runtime.request_stop()
 
@@ -96,10 +96,13 @@ def _launch_uninstall() -> None:
     servicemanager.LogInfoMsg("OGKAgent: parent-confirmed uninstall, launching uninstall.ps1")
     ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
                       r"System32\WindowsPowerShell\v1.0\powershell.exe")
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # DETACHED_PROCESS làm powershell.exe 5.1 thoát ngay với mã 0 mà không chạy -File; dùng CREATE_NO_WINDOW
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    log_path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Temp", "ogk-uninstall-svc.log")
+    log_f = open(log_path, "w", encoding="utf-8")
     subprocess.Popen([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                       "-File", UNINSTALL_SCRIPT], cwd=os.environ.get("SystemRoot", r"C:\Windows"),
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     stdin=subprocess.DEVNULL, stdout=log_f, stderr=subprocess.STDOUT,
                      creationflags=flags, close_fds=True)
 
 
